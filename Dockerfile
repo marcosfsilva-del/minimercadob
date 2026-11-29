@@ -11,9 +11,12 @@ FROM python:3.12-slim
 
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 
+ARG COMMIT_SHA=local
+
 WORKDIR /app
 ENV PORT=3000
 ENV DATABASE_URL=sqlite:///data/devops_market.db
+ENV COMMIT_SHA=${COMMIT_SHA}
 
 COPY --from=builder /install /usr/local
 COPY . .
