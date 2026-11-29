@@ -38,12 +38,50 @@ jobs:
       - name: Instalar dependencias
         run: python -m pip install -r requirements-dev.txt
 
-      - name: Testes com Pytest
-        run: python -m pytest -v
+      - name: Instalar pytest-cov
+        run: python -m pip install pytest-cov==6.0.0
+
+      - name: Testes com Pytest e cobertura
+        run: python -m pytest -v --cov=app --cov-report=xml:coverage.xml --cov-report=term
+
+      - name: Guardar relatorio de cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+
+  sonarqube:
+    name: SONARQUBE
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_MARIACLARA }}
+    steps:
+      - name: Baixar codigo completo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Baixar relatorio de cobertura
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage
+
+      - name: Avisar se o token nao existe
+        if: env.SONAR_TOKEN == ''
+        run: echo "Secret SONAR_TOKEN_MARIACLARA ainda nao cadastrado. Analise pulada."
+
+      - name: Analise SonarQube Cloud
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v8
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
 
   build:
     name: BUILD
-    needs: test
+    needs: sonarqube
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
@@ -69,7 +107,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Criar imagem
-        run: docker build -t minimercadob-mariaclarapma:1.0 .
+        run: docker build --build-arg COMMIT_SHA=${GITHUB_SHA::7} -t minimercadob-mariaclarapma:1.0 .
 
       - name: Checar vulnerabilidade
         uses: aquasecurity/trivy-action@v0.36.0
