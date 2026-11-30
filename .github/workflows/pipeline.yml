@@ -1,7 +1,16 @@
-name: CI
+name: CI/CD - Total gasto (#95)
 
 on:
   push:
+    branches:
+      - feature/95-CalcularTotalGasto
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-total-gasto-95
+  cancel-in-progress: false
 
 jobs:
   lint:
@@ -56,3 +65,77 @@ jobs:
 
       - name: Build com compileall
         run: python -m compileall -q app scripts tasks.py
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v6
+
+      - name: Construir imagem
+        run: |
+          docker build --platform linux/amd64 \
+            --build-arg "COMMIT_SHA=$GITHUB_SHA" \
+            -t "minimercado:$GITHUB_SHA" .
+
+      - name: Analisar imagem com Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: minimercado:${{ github.sha }}
+          scanners: vuln
+          format: table
+          severity: HIGH,CRITICAL
+          # Política da oficina: reportar CVEs sem bloquear a publicação.
+          exit-code: '0'
+
+      - name: Publicar no Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME_LUCASNASCENTE }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN_LUCASNASCENTE }}
+        run: |
+          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo 'Configure DOCKERHUB_USERNAME_LUCASNASCENTE e DOCKERHUB_TOKEN_LUCASNASCENTE no GitHub Actions.'
+            exit 1
+          fi
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          image="${DOCKERHUB_USERNAME}/minimercado"
+          docker tag "minimercado:$GITHUB_SHA" "$image:$GITHUB_SHA"
+          docker tag "minimercado:$GITHUB_SHA" "$image:latest"
+          docker push "$image:$GITHUB_SHA"
+          docker push "$image:latest"
+
+  deploy:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Solicitar deploy no Render
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_LUCASNASCENTE }}
+          RENDER_APP_URL: ${{ vars.RENDER_APP_URL_LUCASNASCENTE }}
+        run: |
+          if [[ -z "$RENDER_DEPLOY_HOOK_URL" || -z "$RENDER_APP_URL" ]]; then
+            echo 'Configure RENDER_DEPLOY_HOOK_LUCASNASCENTE e RENDER_APP_URL_LUCASNASCENTE no GitHub Actions.'
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 30 --request POST \
+            --output /dev/null "$RENDER_DEPLOY_HOOK_URL"
+
+      - name: Confirmar o commit no endpoint de saúde
+        env:
+          RENDER_APP_URL: ${{ vars.RENDER_APP_URL_LUCASNASCENTE }}
+        run: |
+          health_url="${RENDER_APP_URL%/}/api/health"
+          for attempt in {1..60}; do
+            if health=$(curl --fail --silent --max-time 5 "$health_url") &&
+              jq -e --arg sha "$GITHUB_SHA" '.status == "ok" and .commit == $sha' <<< "$health" >/dev/null; then
+              echo "Commit $GITHUB_SHA confirmado em $health_url"
+              exit 0
+            fi
+            echo "Tentativa $attempt/60 aguardando o commit $GITHUB_SHA"
+            sleep 10
+          done
+          echo 'O endpoint não confirmou o commit da execução. Confira o deploy no Render.'
+          exit 1

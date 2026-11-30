@@ -10,6 +10,8 @@ RUN python -m compileall -q app scripts tasks.py
 FROM python:3.12-slim
 
 WORKDIR /app
+ARG COMMIT_SHA=local
+ENV COMMIT_SHA=${COMMIT_SHA}
 ENV PORT=3000
 ENV DATABASE_URL=sqlite:///data/devops_market.db
 
@@ -19,4 +21,4 @@ COPY . .
 RUN mkdir -p data
 
 EXPOSE 3000
-CMD ["sh", "-c", "python tasks.py db-seed && python -m app.core.server"]
+CMD ["sh", "-c", "python tasks.py db-seed && exec python -m app.core.server"]
