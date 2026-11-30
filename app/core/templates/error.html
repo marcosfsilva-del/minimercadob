@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="narrow error-page">
+    <p class="eyebrow">Erro {{ error.code }}</p>
+    <h2>{{ error.name }}</h2>
+    <p>{{ error.description }}</p>
+    <p class="trace-code">
+      Código de rastreio: <code data-testid="request-id">{{ request_id }}</code>
+    </p>
+    <p class="muted">Informe este código ao suporte para localizarmos o problema nos registros.</p>
+    <a href="{{ url_for('web.catalog') }}">Voltar ao catálogo</a>
+  </section>
+{% endblock %}

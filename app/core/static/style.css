@@ -217,3 +217,14 @@ input[type="number"] {
     grid-template-columns: 1fr;
   }
 }
+
+.trace-code {
+  background: #fff4e5;
+  border: 1px solid #f0c987;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.trace-code code {
+  font-weight: 700;
+}
