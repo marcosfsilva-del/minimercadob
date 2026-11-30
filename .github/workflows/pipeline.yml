@@ -4,6 +4,7 @@ on:
 
 env:
   IMAGE_NAME: minimercadob
+  APP_URL: ${{ vars.RENDER_APP_URL || 'https://minimercadob.onrender.com' }}
 
 jobs:
   lint:
@@ -106,10 +107,10 @@ jobs:
     steps:
       - name: Health Check do minimercado
         run: |
-          BASE_URL="${{ vars.RENDER_APP_URL }}"
+          BASE_URL="${{ env.APP_URL }}"
           BASE_URL="${BASE_URL%/}"
           if [ -z "$BASE_URL" ]; then
-            echo "Erro: variavel RENDER_APP_URL nao configurada em Variables."
+            echo "Erro: URL da aplicacao nao definida."
             exit 1
           fi
           for tentativa in $(seq 1 24); do
@@ -130,6 +131,6 @@ jobs:
       - name: ZAP Baseline
         uses: zaproxy/action-baseline@v0.15.0
         with:
-          target: "${{ vars.RENDER_APP_URL }}"
+          target: "${{ env.APP_URL }}"
           allow_issue_writing: false
           fail_action: false
