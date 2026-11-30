@@ -2,14 +2,24 @@ name: CI
 on:
   push:
 
+# Menor privilegio para o GITHUB_TOKEN: os jobs so precisam ler o codigo.
+permissions:
+  contents: read
+
+# Secrets individuais do aluno, no padrao da turma: <NOME_DO_SECRET>_EDUARDOFERNANDES
+#   DOCKERHUB_USERNAME_EDUARDOFERNANDES / DOCKERHUB_TOKEN_EDUARDOFERNANDES
+#   SONAR_TOKEN_EDUARDOFERNANDES / DEPLOY_HOOK_EDUARDOFERNANDES
+
+# Fluxo: Lint -> Test -> SonarQube (Quality Gate) -> Build -> Release (Docker + Trivy + Docker Hub) -> Deploy (Render)
 jobs:
   lint:
+    name: Lint
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Configurar Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Instalar dependencias
@@ -18,31 +28,160 @@ jobs:
         run: python -m ruff check .
 
   test:
+    name: Test
     needs: lint
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Configurar Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Instalar dependencias
         run: python -m pip install -r requirements-dev.txt
-      - name: Testes com Pytest
-        run: python -m pytest -v
+      - name: Testes unitarios com Pytest (com cobertura)
+        # coverage.xml alimenta a metrica de cobertura do SonarQube Cloud.
+        run: python -m pytest -v --cov=app --cov-report=xml:coverage.xml
+      - name: Guardar relatorio de cobertura
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage.xml
 
-  build:
+  # ---------------------------------------------------------------------------
+  # SonarQube Cloud: analise estatica de qualidade e seguranca do codigo.
+  # Entra DEPOIS dos testes e ANTES do Release. Com sonar.qualitygate.wait=true
+  # o job falha se o Quality Gate reprovar, e a imagem nao e publicada.
+  # ---------------------------------------------------------------------------
+  sonarqube:
+    name: SonarQube (Quality Gate)
     needs: test
     runs-on: ubuntu-latest
     steps:
+      - name: Baixar codigo (historico completo para identificar o codigo novo)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Baixar relatorio de cobertura
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage
+      - name: Analise SonarQube Cloud
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_EDUARDOFERNANDES }}
+        # organization e projectKey ficam em sonar-project.properties.
+        with:
+          args: -Dsonar.qualitygate.wait=true
+
+  build:
+    name: Build
+    needs: sonarqube
+    runs-on: ubuntu-latest
+    steps:
       - name: Baixar codigo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Configurar Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Instalar dependencias
         run: python -m pip install -r requirements-dev.txt
       - name: Build com compileall
         run: python -m compileall -q app scripts tasks.py
+
+  # ---------------------------------------------------------------------------
+  # Release: docker build -> Trivy (gate de seguranca) -> docker push (SHA + latest)
+  # Tudo no mesmo job: a imagem analisada pelo Trivy e exatamente a publicada.
+  # ---------------------------------------------------------------------------
+  release:
+    name: Release (Docker + Trivy + Docker Hub)
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_LOCAL: minimercado:1.0
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v7
+
+      - name: Construir imagem
+        run: |
+          docker build \
+            --build-arg APP_VERSION="$(grep -m1 '^version' pyproject.toml | cut -d'"' -f2)" \
+            --build-arg COMMIT_SHA="${GITHUB_SHA}" \
+            -t "${IMAGE_LOCAL}" .
+
+      - name: Checar vulnerabilidades (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE_LOCAL }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          # Politica de saida: exit-code 1 => qualquer HIGH/CRITICAL com correcao
+          # disponivel reprova o job e bloqueia a publicacao da imagem.
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      - name: Login no Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME_EDUARDOFERNANDES }}
+          password: ${{ secrets.DOCKERHUB_TOKEN_EDUARDOFERNANDES }}
+
+      - name: Identificar imagem com o SHA curto do commit
+        run: |
+          echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          docker tag "${IMAGE_LOCAL}" "${{ secrets.DOCKERHUB_USERNAME_EDUARDOFERNANDES }}/minimercado:${GITHUB_SHA::7}"
+
+      - name: Publicar imagem com o SHA curto
+        run: docker push ${{ secrets.DOCKERHUB_USERNAME_EDUARDOFERNANDES }}/minimercado:${{ env.SHORT_SHA }}
+
+      # docker tag so da um nome a imagem no runner; quem envia ao Docker Hub e o docker push.
+      - name: Identificar imagem latest
+        run: docker tag "${IMAGE_LOCAL}" ${{ secrets.DOCKERHUB_USERNAME_EDUARDOFERNANDES }}/minimercado:latest
+
+      - name: Publicar imagem latest
+        run: docker push ${{ secrets.DOCKERHUB_USERNAME_EDUARDOFERNANDES }}/minimercado:latest
+
+  # ---------------------------------------------------------------------------
+  # Deploy: pede ao Render uma nova implantacao pelo Deploy Hook (Secret).
+  # O servico do Render esta configurado com docker.io/<usuario>/minimercado:latest.
+  # ---------------------------------------------------------------------------
+  deploy:
+    name: Deploy (Render)
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Acionar Deploy Hook do Render
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_EDUARDOFERNANDES }}
+        run: |
+          if [ -z "${RENDER_DEPLOY_HOOK_URL}" ]; then
+            echo "::error::Secret DEPLOY_HOOK_EDUARDOFERNANDES nao configurado."
+            exit 1
+          fi
+          curl -fsS -X POST "${RENDER_DEPLOY_HOOK_URL}"
+          echo
+          echo "Deploy solicitado ao Render."
+
+      - name: Validar /api/health com o commit publicado
+        # Opcional: Variable RENDER_URL_EDUARDOFERNANDES (ex.: https://meu-servico.onrender.com).
+        if: vars.RENDER_URL_EDUARDOFERNANDES != ''
+        env:
+          APP_URL: ${{ vars.RENDER_URL_EDUARDOFERNANDES }}
+        run: |
+          # HTTP 200 sozinho pode vir da versao anterior; por isso conferimos o commit.
+          for i in $(seq 1 30); do
+            BODY="$(curl -fsS "${APP_URL%/}/api/health" || true)"
+            echo "Tentativa ${i}: ${BODY}"
+            if echo "${BODY}" | grep -q "\"commit\": *\"${GITHUB_SHA}\""; then
+              echo "### Deploy validado: ${APP_URL}/api/health no commit ${GITHUB_SHA}" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::A nova versao nao apareceu em /api/health dentro do tempo limite."
+          exit 1
