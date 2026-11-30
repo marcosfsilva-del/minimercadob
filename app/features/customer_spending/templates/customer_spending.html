@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-title">
+  <h2>Total gasto por cliente</h2>
+</section>
+
+<section class="panel stack">
+  <form method="get" action="{{ url_for('customer_spending.page') }}" class="stack">
+    <label for="cliente">Nome usado no checkout</label>
+    <input id="cliente" name="cliente" type="text" maxlength="120" value="{{ customer_name }}" required>
+    <div><button type="submit">Consultar</button></div>
+  </form>
+
+  {% if total is not none %}
+    <p>Total gasto por <strong>{{ customer_name }}</strong></p>
+    <p class="price">{{ total|brl }}</p>
+  {% endif %}
+</section>
+{% endblock %}

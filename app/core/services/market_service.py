@@ -68,11 +68,12 @@ def total_spent_by_customer(session: Session, customer_id: int) -> float:
     if customer is None:
         raise ValueError(f"Cliente não encontrado: {customer_id}")
 
-    orders = session.scalars(
-        select(Order).where(Order.customer_name == customer.name)
-    ).all()
+    return total_spent_by_name(session, customer.name)
 
-    return sum(order.total for order in orders)
+
+def total_spent_by_name(session: Session, customer_name: str) -> float:
+    totals = session.scalars(select(Order.total).where(Order.customer_name == customer_name))
+    return sum(totals, 0.0)
 
 
 def product_to_dict(product: Product) -> dict[str, object]:
