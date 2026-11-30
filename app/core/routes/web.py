@@ -95,4 +95,4 @@ def finish_checkout():
 def orders():
     with session_scope() as db:
         order_list = list_orders(db)
-    return render_template("orders.html", orders=order_list)
+        return render_template("orders.html", orders=order_list)

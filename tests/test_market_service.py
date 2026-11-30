@@ -1,14 +1,11 @@
-from contextlib import nullcontext
-
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.core import create_app
+from app.core import create_app, database
 from app.core.database import Base
-from app.core.models import Customer, Order
+from app.core.models import Customer, Order, Product
 from app.core.services.market_service import create_order, total_spent_by_customer
-from app.features.customer_spending import routes as spending_routes
 
 
 @pytest.fixture()
@@ -56,14 +53,27 @@ def test_total_spent_by_customer_raises_for_unknown_customer(session):
 def test_spending_page_shows_order_totals_for_the_requested_name(session, monkeypatch):
     session.add_all(
         [
-            Order(customer_name="Cliente Demo", total=24.90),
-            Order(customer_name="Cliente Demo", total=15.90),
+            Product(
+                id=1, name="Arroz", description="Arroz", category="Mercearia", price=24.90, stock=5
+            ),
+            Product(
+                id=2, name="Café", description="Café", category="Bebidas", price=15.90, stock=5
+            ),
             Order(customer_name="Outro Cliente", total=99.00),
         ]
     )
     session.commit()
-    monkeypatch.setattr(spending_routes, "session_scope", lambda: nullcontext(session))
+    test_sessions = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    monkeypatch.setattr(database, "SessionLocal", test_sessions)
     client = create_app().test_client()
+
+    for product_id in (1, 2):
+        client.post(f"/cart/add/{product_id}")
+        checkout = client.post(
+            "/checkout", data={"customer_name": "Cliente Demo"}, follow_redirects=True
+        )
+        assert checkout.status_code == 200
+        assert checkout.request.path == "/orders"
 
     result = client.get("/total-gasto", query_string={"cliente": "Cliente Demo"})
     empty_result = client.get("/total-gasto", query_string={"cliente": "Sem Pedidos"})
