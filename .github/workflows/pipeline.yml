@@ -10,7 +10,7 @@ permissions:
 #   DOCKERHUB_USERNAME_EDUARDOFERNANDES / DOCKERHUB_TOKEN_EDUARDOFERNANDES
 #   SONAR_TOKEN_EDUARDOFERNANDES / DEPLOY_HOOK_EDUARDOFERNANDES
 
-# Fluxo: Lint -> Test -> SonarQube (Quality Gate) -> Build -> Release (Docker + Trivy + Docker Hub) -> Deploy (Render)
+# Fluxo: Lint -> Test -> Build -> SonarQube (Quality Gate) -> Release (Docker + Trivy + Docker Hub) -> Deploy (Render)
 jobs:
   lint:
     name: Lint
@@ -56,7 +56,7 @@ jobs:
   # ---------------------------------------------------------------------------
   sonarqube:
     name: SonarQube (Quality Gate)
-    needs: test
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo (historico completo para identificar o codigo novo)
@@ -77,7 +77,7 @@ jobs:
 
   build:
     name: Build
-    needs: sonarqube
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
@@ -97,7 +97,7 @@ jobs:
   # ---------------------------------------------------------------------------
   release:
     name: Release (Docker + Trivy + Docker Hub)
-    needs: build
+    needs: sonarqube
     runs-on: ubuntu-latest
     env:
       IMAGE_LOCAL: minimercado:1.0
