@@ -125,6 +125,12 @@ jobs:
       - name: Enviar imagem para o Docker Hub
         run: docker push ${{ secrets.DOCKER_USERNAME_clarice }}/minimercadob-clarice:1.0
 
+      - name: Identificar imagem latest
+        run: docker tag minimercadob-clarice:1.0 ${{ secrets.DOCKER_USERNAME_clarice }}/minimercadob-clarice:latest
+
+      - name: Publicar imagem latest
+        run: docker push ${{ secrets.DOCKER_USERNAME_clarice }}/minimercadob-clarice:latest
+
   deploy:
     name: Job 6 - Deploy (Render)
     needs: release
