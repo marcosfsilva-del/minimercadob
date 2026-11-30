@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-title">
+  <div>
+    <h2>Vistos recentemente</h2>
+    <p>Até {{ max_items }} produtos que você acessou, do mais recente ao mais antigo.</p>
+  </div>
+</section>
+
+{% if not products %}
+  <article class="panel">
+    <p>Você ainda não visualizou nenhum produto.</p>
+    <a class="button-link" href="{{ url_for('web.catalog') }}">Ver catálogo</a>
+  </article>
+{% else %}
+  <section class="product-grid">
+    {% for product in products %}
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>
+              <a href="{{ url_for(product_endpoint, product_id=product.id) }}">{{ product.name }}</a>
+            </h3>
+            <p>{{ product.description }}</p>
+          </div>
+          {% if product.promotional %}
+            <span class="badge">Promo</span>
+          {% endif %}
+        </div>
+        <p class="price">{{ product.price|brl }}</p>
+        <p class="muted">Categoria: {{ product.category }} | Estoque: {{ product.stock }}</p>
+        <a class="button-link" href="{{ url_for(product_endpoint, product_id=product.id) }}">Ver detalhes</a>
+      </article>
+    {% endfor %}
+  </section>
+{% endif %}
+{% endblock %}
