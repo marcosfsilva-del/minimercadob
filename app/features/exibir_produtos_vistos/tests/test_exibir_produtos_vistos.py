@@ -11,9 +11,6 @@ from app.features.exibir_produtos_vistos.service import (
 )
 
 
-# --- select_ids_to_display (regra pura) -------------------------------------
-
-
 def test_returns_empty_list_when_nothing_was_viewed():
     assert select_ids_to_display([]) == []
 
