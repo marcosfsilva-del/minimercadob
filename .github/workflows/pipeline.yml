@@ -1,15 +1,15 @@
-name: CI/CD - Total gasto (#95)
+name: CI/CD - Ranking de clientes (#86 e #87)
 
 on:
   push:
     branches:
-      - feature/95-CalcularTotalGasto
+      - feature/86-ranking-clientes
 
 permissions:
   contents: read
 
 concurrency:
-  group: cd-total-gasto-95
+  group: cd-lucasnascente-minimercado
   cancel-in-progress: false
 
 jobs:
