@@ -1,59 +1,141 @@
-name: Pipeline
+name: CI Pipeline
 
-on:
-  push:
-  pull_request:
+on: [push]
 
 jobs:
   lint:
+    name: Job 1 - Lint (Ruff)
     runs-on: ubuntu-latest
     steps:
-      - name: Baixar código
+      - name: Baixar codigo
         uses: actions/checkout@v4
 
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
-      - name: Instalar dependências
-        run: python -m pip install -r requirements-dev.txt
+      - name: Instalar Ruff
+        run: python -m pip install ruff
 
-      - name: Lint com Ruff
-        run: python -m ruff check .
+      - name: Executar Ruff
+        run: python -m ruff check
 
   test:
+    name: Job 2 - Testes (Pytest)
     needs: lint
     runs-on: ubuntu-latest
     steps:
-      - name: Baixar código
+      - name: Baixar codigo
         uses: actions/checkout@v4
 
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
-      - name: Instalar dependências
+      - name: Instalar dependencias
         run: python -m pip install -r requirements-dev.txt
 
-      - name: Testes com Pytest
-        run: python -m pytest -v
+      - name: Instalar pytest-cov
+        run: python -m pip install pytest-cov==6.0.0
 
-  build:
+      - name: Executar Pytest com cobertura
+        run: python -m pytest -v --cov=app --cov-report=xml:coverage.xml --cov-report=term
+
+      - name: Guardar relatorio de cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+
+  sonarqube:
+    name: Job 3 - SonarQube
     needs: test
     runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_CLARICE }}
     steps:
-      - name: Baixar código
+      - name: Baixar codigo completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Baixar relatorio de cobertura
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage
+
+      - name: Avisar se o token nao existe
+        if: env.SONAR_TOKEN == ''
+        run: echo "Secret SONAR_TOKEN_CLARICE ainda nao cadastrado. Analise pulada."
+
+      - name: Analise SonarQube Cloud
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v8
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
+
+  build:
+    name: Job 4 - Build (compileall)
+    needs: sonarqube
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
         uses: actions/checkout@v4
 
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
-      - name: Instalar dependências
-        run: python -m pip install -r requirements.txt
+      - name: Executar compileall
+        run: python -m compileall -q app scripts tasks.py
 
-      - name: Build com compileall
-        run: python -m compileall .
+  release:
+    name: Job 5 - Release (Docker Hub)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+
+      - name: Criar imagem
+        run: docker build -t minimercadob-clarice:1.0 .
+
+      - name: Checar Vulnerabilidades
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: minimercadob-clarice:1.0
+          severity: "HIGH,CRITICAL"
+          exit-code: "0"
+
+      - name: Login no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME_clarice }}
+          password: ${{ secrets.DOCKER_TOKEN_clarice }}
+
+      - name: Rotular imagem
+        run: docker tag minimercadob-clarice:1.0 ${{ secrets.DOCKER_USERNAME_clarice }}/minimercadob-clarice:1.0
+
+      - name: Enviar imagem para o Docker Hub
+        run: docker push ${{ secrets.DOCKER_USERNAME_clarice }}/minimercadob-clarice:1.0
+
+  deploy:
+    name: Job 6 - Deploy (Render)
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy no Render
+        env:
+          DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK_CLARICE }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "Secret DEPLOY_HOOK_CLARICE ainda nao cadastrado. Deploy pulado."
+            exit 0
+          fi
+          curl --fail --request POST "$DEPLOY_HOOK"
