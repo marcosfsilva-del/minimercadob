@@ -1,7 +1,33 @@
-"""A feature "produto-esgotado" não expõe rotas HTTP.
+from flask import Blueprint, jsonify, render_template
 
-Ela apenas contribui para o slot PRODUCT_CARD do catálogo (ver manifest.py),
-exibindo o texto "Esgotado" quando o estoque do produto é zero. O botão de
-"Adicionar ao carrinho" já é desabilitado pelo template base do catálogo
-(app/core/templates/catalog.html) quando product.stock <= 0.
-"""
+from app.core.database import session_scope
+from app.core.services.market_service import product_to_dict
+from app.features.produto_esgotado.service import (
+    EMPTY_OUT_OF_STOCK_MESSAGE,
+    list_out_of_stock_products,
+)
+
+bp = Blueprint(
+    "produto_esgotado",
+    __name__,
+    url_prefix="/produto-esgotado",
+    template_folder="templates",
+)
+
+
+@bp.get("")
+def list_out_of_stock():
+    with session_scope() as db:
+        products = list_out_of_stock_products(db)
+    return render_template(
+        "produto-esgotado.html",
+        products=products,
+        empty_message=EMPTY_OUT_OF_STOCK_MESSAGE,
+    )
+
+
+@bp.get("/api")
+def api_out_of_stock():
+    with session_scope() as db:
+        products = list_out_of_stock_products(db)
+    return jsonify([product_to_dict(product) for product in products])
