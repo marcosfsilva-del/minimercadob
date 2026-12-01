@@ -1,7 +1,8 @@
 # Produto Esgotado
 
-Sinaliza no catálogo quando um produto está com estoque zero (requisito 019) e
-oferece um filtro dedicado para listar apenas produtos esgotados (requisito 020).
+Sinaliza no catálogo quando um produto está com estoque zero (requisito 019),
+oferece um filtro dedicado para listar apenas produtos esgotados (requisito 020)
+e disponibiliza cobertura de testes unitários e de integração (requisito 021).
 
 ## Comportamento
 
@@ -22,3 +23,13 @@ oferece um filtro dedicado para listar apenas produtos esgotados (requisito 020)
   mensagem de estado vazio) com link para voltar ao catálogo completo.
 - `GET /produto-esgotado/api`: endpoint JSON retornando apenas os produtos
   esgotados.
+
+## Testes
+
+- `app/features/produto_esgotado/tests/test_produto_esgotado.py`: testes
+  unitários de detecção de estoque zerado/negativo, renderização do selo
+  "Esgotado", filtragem em memória e no banco, botão de filtro e manifesto.
+- `tests/test_produto_esgotado_catalogo.py`: testes de integração cobrindo
+  exibição da mensagem de esgotado no catálogo, botão "Adicionar ao carrinho"
+  desabilitado (catálogo e página filtrada) e filtro de produtos esgotados
+  (HTML e API, com e sem produtos esgotados).
