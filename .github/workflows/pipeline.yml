@@ -4,7 +4,7 @@ on:
   push:
 
 # Secrets do aluno (padrao da turma: nome no final):
-#   DOCKERHUB_USERNAME_EDUARDOMEIRELES / DOCKERHUB_TOKEN_EDUARDOMEIRELES
+#   DOCKER_LOGIN_EDUARDOMEIRELES / DOCKER_PSS_EDUARDOMEIRELES
 #   SONAR_TOKEN_EDUARDOMEIRELES / DEPLOY_HOOK_EDUARDOMEIRELES
 # Fluxo: Lint -> Test -> Build -> SonarQube -> Release -> Deploy
 
@@ -120,15 +120,15 @@ jobs:
       - name: Login no Docker Hub
         uses: docker/login-action@v4
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME_EDUARDOMEIRELES }}
-          password: ${{ secrets.DOCKERHUB_TOKEN_EDUARDOMEIRELES }}
+          username: ${{ secrets.DOCKER_LOGIN_EDUARDOMEIRELES }}
+          password: ${{ secrets.DOCKER_PSS_EDUARDOMEIRELES }}
 
       # docker tag so da nome a imagem no runner; quem envia ao Docker Hub e o docker push.
       - name: Tag latest
-        run: docker tag minimercado:1.0 ${{ secrets.DOCKERHUB_USERNAME_EDUARDOMEIRELES }}/minimercado:latest
+        run: docker tag minimercado:1.0 ${{ secrets.DOCKER_LOGIN_EDUARDOMEIRELES }}/minimercado:latest
 
       - name: Push latest
-        run: docker push ${{ secrets.DOCKERHUB_USERNAME_EDUARDOMEIRELES }}/minimercado:latest
+        run: docker push ${{ secrets.DOCKER_LOGIN_EDUARDOMEIRELES }}/minimercado:latest
 
   deploy:
     needs: release
