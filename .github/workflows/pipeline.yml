@@ -119,11 +119,11 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME_clarice }}
           password: ${{ secrets.DOCKER_TOKEN_clarice }}
 
-      - name: Rotular imagem
-        run: docker tag minimercadob-clarice:1.0 ${{ secrets.DOCKER_USERNAME_clarice }}/minimercadob-clarice:1.0
+      - name: Rotular imagem com o commit
+        run: docker tag minimercadob-clarice:1.0 ${{ secrets.DOCKER_USERNAME_clarice }}/minimercadob-clarice:${GITHUB_SHA::7}
 
-      - name: Enviar imagem para o Docker Hub
-        run: docker push ${{ secrets.DOCKER_USERNAME_clarice }}/minimercadob-clarice:1.0
+      - name: Enviar imagem do commit para o Docker Hub
+        run: docker push ${{ secrets.DOCKER_USERNAME_clarice }}/minimercadob-clarice:${GITHUB_SHA::7}
 
       - name: Identificar imagem latest
         run: docker tag minimercadob-clarice:1.0 ${{ secrets.DOCKER_USERNAME_clarice }}/minimercadob-clarice:latest
