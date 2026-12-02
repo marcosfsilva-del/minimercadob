@@ -3,6 +3,11 @@ name: CI
 on:
   push:
 
+# Secrets do aluno (padrao da turma: nome no final):
+#   DOCKERHUB_USERNAME_EDUARDOMEIRELES / DOCKERHUB_TOKEN_EDUARDOMEIRELES
+#   SONAR_TOKEN_EDUARDOMEIRELES / DEPLOY_HOOK_EDUARDOMEIRELES
+# Fluxo: Lint -> Test -> Build -> SonarQube -> Release -> Deploy
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -38,8 +43,14 @@ jobs:
       - name: Instalar dependencias
         run: python -m pip install -r requirements-dev.txt
 
-      - name: Testes com Pytest
-        run: python -m pytest -v
+      - name: Testes com Pytest (com cobertura)
+        run: python -m pytest -v --cov=app --cov-report=xml:coverage.xml
+
+      - name: Guardar relatorio de cobertura
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage.xml
 
   build:
     needs: test
@@ -57,8 +68,34 @@ jobs:
       - name: Instalar dependencias
         run: python -m pip install -r requirements-dev.txt
 
-  docker-build:
+      - name: Build com compileall
+        run: python -m compileall -q app scripts tasks.py
+
+  sonarqube:
     needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Baixar relatorio de cobertura
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage
+
+      # qualitygate.wait=true: se o Quality Gate reprovar, o job falha e o Release nao roda.
+      - name: Analise SonarQube Cloud
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_EDUARDOMEIRELES }}
+        with:
+          args: -Dsonar.qualitygate.wait=true
+
+  release:
+    needs: sonarqube
     runs-on: ubuntu-latest
 
     steps:
@@ -66,4 +103,39 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Criar Imagem
-        run: docker build -t minimercado-eduardo:1.0 .
+        run: docker build -t minimercado:1.0 .
+
+      # exit-code 1: vulnerabilidade HIGH/CRITICAL com correcao disponivel reprova o job.
+      - name: Checar vulnerabilidades (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: minimercado:1.0
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      - name: Login no Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME_EDUARDOMEIRELES }}
+          password: ${{ secrets.DOCKERHUB_TOKEN_EDUARDOMEIRELES }}
+
+      # docker tag so da nome a imagem no runner; quem envia ao Docker Hub e o docker push.
+      - name: Tag latest
+        run: docker tag minimercado:1.0 ${{ secrets.DOCKERHUB_USERNAME_EDUARDOMEIRELES }}/minimercado:latest
+
+      - name: Push latest
+        run: docker push ${{ secrets.DOCKERHUB_USERNAME_EDUARDOMEIRELES }}/minimercado:latest
+
+  deploy:
+    needs: release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Acionar Deploy Hook do Render
+        env:
+          DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK_EDUARDOMEIRELES }}
+        run: curl -fsS -X POST "$DEPLOY_HOOK"
