@@ -86,7 +86,6 @@ jobs:
 
   release:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/85-listar-movimentacoes'
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
