@@ -65,3 +65,5 @@ Não altere `app/core/*` para implementar uma feature comum. O aluno deve trabal
 ## CI
 
 Este esqueleto não entrega workflow pronto. Cada aluno cria sua própria pipeline na branch, em `.github/workflows/<nome-do-aluno-ou-feature>.yml`, usando os comandos base acima.
+
+<!-- analise do sonar: baseline registrada em 03/12 -->
