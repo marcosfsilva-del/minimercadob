@@ -60,10 +60,6 @@ jobs:
     name: SonarQube Cloud e Quality Gate
     needs: test
     runs-on: ubuntu-latest
-    env:
-      SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION_KAIKY }}
-      SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_KAIKY }}
-      SONAR_BRANCH: ${{ vars.SONAR_BRANCH_KAIKY || github.ref_name }}
 
     steps:
       - name: Baixar codigo e historico do Git
@@ -76,23 +72,10 @@ jobs:
         with:
           name: python-coverage
 
-      - name: Confirmar configuracao do SonarQube Cloud
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_KAIKY }}
-        run: |
-          : "${SONAR_ORGANIZATION:?Configure a variavel SONAR_ORGANIZATION_KAIKY}"
-          : "${SONAR_PROJECT_KEY:?Configure a variavel SONAR_PROJECT_KEY_KAIKY}"
-          : "${SONAR_TOKEN:?Configure o secret SONAR_TOKEN_KAIKY}"
-
       - name: Analisar codigo e aguardar Quality Gate
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_KAIKY }}
-        with:
-          args: >-
-            -Dsonar.organization=${{ env.SONAR_ORGANIZATION }}
-            -Dsonar.projectKey=${{ env.SONAR_PROJECT_KEY }}
-            -Dsonar.branch.name=${{ env.SONAR_BRANCH }}
 
   build:
     needs: sonar
