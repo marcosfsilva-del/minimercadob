@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS builder
+﻿FROM python:3.12-slim AS builder
 
 WORKDIR /app
 COPY requirements-dev.txt requirements.txt ./
@@ -8,6 +8,8 @@ COPY . .
 RUN python -m compileall -q app scripts tasks.py
 
 FROM python:3.12-slim
+
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 ENV PORT=3000
@@ -20,3 +22,4 @@ RUN mkdir -p data
 
 EXPOSE 3000
 CMD ["sh", "-c", "python tasks.py db-seed && python -m app.core.server"]
+
