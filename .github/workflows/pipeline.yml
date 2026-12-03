@@ -2,7 +2,7 @@ name: CI
 on:
   push:
     branches:
-      - feature/15-filtros-produtos-promocionais
+      - feature/32-destaque-visual-promocao
 
 permissions:
   contents: read
@@ -103,7 +103,7 @@ jobs:
         uses: actions/checkout@v4
         
       - name: Criar Imagem
-        run: docker build --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" -t minimercado-kaiky:1.0 .
+        run: docker build --build-arg "COMMIT_SHA=$GITHUB_SHA" -t minimercado-kaiky:1.0 .
         
       - name: Checar Vulnerabilidades
         uses: aquasecurity/trivy-action@v0.36.0
