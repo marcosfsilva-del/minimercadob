@@ -54,48 +54,65 @@ jobs:
           python-version: "3.13"
 
       - name: Executar compileall
-        run: python -m compileall -q app scripts tasks.py 
+        run: python -m compileall -q app scripts tasks.py
 
-  realese:
-    name: realese
+  release:
+    name: Job 4 - Release (Docker + Trivy + Docker Hub)
     needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
         uses: actions/checkout@v4
+
       - name: Criar imagem
-        run: docker build -t minimercadob-marina:1.0 .
-      - name: Checar Vulnerabilidades
+        run: docker build --build-arg COMMIT_SHA=${GITHUB_SHA::7} -t minimercadob-marina:1.0 .
+
+      - name: Checar vulnerabilidades (Trivy)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: minimercadob-marina:1.0
           severity: "HIGH,CRITICAL"
-          exit-code: '0'
-      - name: login no dockerhub
+          exit-code: "0"
+
+      - name: Login no Docker Hub
         uses: docker/login-action@v3
         with:
-          username: ${{secrets.DOCKER_USERNAME_MARINA}}
-          password: ${{secrets.DOCKER_TOKEN_MARINA}}
-          
-      - name: Rotular imagem e Push
-        run: docker tag minimercadob-marina:1.0 ${{secrets.DOCKER_USERNAME_MARINA}}/minimercadob-marina:${GITHUB_SHA::7}
-        
-      - name: Push to Docker
-        run: docker push ${{secrets.DOCKER_USERNAME_MARINA}}/minimercadob-marina:${GITHUB_SHA::7}
+          username: ${{ secrets.DOCKER_USERNAME_MARINA }}
+          password: ${{ secrets.DOCKER_TOKEN_MARINA }}
 
-      - name: Imagem Latest
-        run: docker tag minimercadob-marina:1.0 ${{secrets.DOCKER_USERNAME_MARINA}}/minimercadob-marina:latest
-        
-      - name: Imagem Latest
-        run: docker push ${{secrets.DOCKER_USERNAME_MARINA}}/minimercadob-marina:latest
+      - name: Rotular imagem com SHA do commit
+        run: docker tag minimercadob-marina:1.0 ${{ secrets.DOCKER_USERNAME_MARINA }}/minimercadob-marina:${GITHUB_SHA::7}
 
-        
+      - name: Publicar imagem com SHA do commit
+        run: docker push ${{ secrets.DOCKER_USERNAME_MARINA }}/minimercadob-marina:${GITHUB_SHA::7}
+
+      - name: Rotular imagem latest
+        run: docker tag minimercadob-marina:1.0 ${{ secrets.DOCKER_USERNAME_MARINA }}/minimercadob-marina:latest
+
+      - name: Publicar imagem latest
+        run: docker push ${{ secrets.DOCKER_USERNAME_MARINA }}/minimercadob-marina:latest
 
   deploy:
-    needs: realese
+    name: Job 5 - Deploy (Render)
+    needs: release
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy no Render
-        run: curl --request POST "${{ secrets.DEPLOY_HOOK_MARINA }}"
-      
+      - name: Acionar Deploy Hook do Render
+        run: curl --fail --silent --show-error --request POST "${{ secrets.DEPLOY_HOOK_MARINA }}"
+
+      - name: Health check e confirmacao da versao
+        run: |
+          esperado="${GITHUB_SHA::7}"
+          for tentativa in $(seq 1 40); do
+            resposta=$(curl --silent --max-time 10 "${{ vars.RENDER_APP_URL_MARINA }}/api/health" || true)
+            echo "Tentativa $tentativa: $resposta"
+            if echo "$resposta" | grep -q "\"commit\": *\"$esperado\"" \
+              && echo "$resposta" | grep -q '"status": *"ok"'; then
+              echo "Aplicacao no ar com o commit $esperado"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Falha: o commit $esperado nao apareceu em /api/health"
+          exit 1
