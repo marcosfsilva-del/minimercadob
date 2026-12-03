@@ -13,6 +13,13 @@
     <article class="panel">Nenhum pedido registrado ainda.</article>
   {% endif %}
 
+  {% set latest = namespace(ids={}) %}
+  {% for order in orders %}
+    {% if order.customer_name and order.customer_name not in latest.ids %}
+      {% set _ = latest.ids.update({order.customer_name: order.id}) %}
+    {% endif %}
+  {% endfor %}
+
   {% for order in orders %}
     <article class="panel">
       <div class="card-head">
@@ -24,7 +31,12 @@
 </h3>
 <p class="muted">{{ order.customer_name or "Cliente não informado" }}</p>
 <p class="muted">
-  Última compra: {{ order.created_at.strftime("%d/%m/%Y %H:%M") }}
+  {% if order.customer_name and order.id == latest.ids.get(order.customer_name) %}
+    Última compra:
+  {% else %}
+    Data da compra:
+  {% endif %}
+  {{ order.created_at.strftime("%d/%m/%Y %H:%M") }}
 </p>
         </div>
         <p class="price">{{ order.total|brl }}</p>
