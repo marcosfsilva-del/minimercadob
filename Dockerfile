@@ -1,8 +1,13 @@
-FROM python:3.12-slim AS builder
+FROM python:3.12-slim
 
 WORKDIR /app
-COPY requirements-dev.txt requirements.txt ./
-RUN python -m pip install --upgrade pip && python -m pip install --prefix=/install -r requirements.txt
+
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PORT=3000
+ENV DATABASE_URL=sqlite:///data/devops_market.db
 
 COPY . .
 RUN python -m compileall -q app scripts tasks.py
