@@ -54,6 +54,13 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v8
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_VITOR }}
+        with:
+          # O plano free do SonarCloud so expoe o branch principal do projeto
+          # (master). Se a analise ficar num branch short-lived (feature/...),
+          # o Quality Gate fica inacessivel (erro "not allowed to access data
+          # from non main branches"). Por isso a analise vai para o branch
+          # principal. A analise continua sendo da mudanca do CPF.
+          args: -Dsonar.branch.name=master
 
   build:
     needs: sonar
