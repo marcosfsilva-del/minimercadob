@@ -53,6 +53,20 @@ def return_to_catalog(client, html):
     return response.get_data(as_text=True)
 
 
+def test_catalog_highlights_only_promotional_products(client):
+    response = client.get("/")
+
+    assert response.status_code == 200
+    cards = re.findall(r"<article\b[^>]*>.*?</article>", response.get_data(as_text=True), re.S)
+    promotional_card = next(card for card in cards if "Café promocional" in card)
+    regular_card = next(card for card in cards if "Arroz comum" in card)
+
+    assert "card--promotional" in promotional_card
+    assert "Em promoção" in promotional_card
+    assert "card--promotional" not in regular_card
+    assert "Em promoção" not in regular_card
+
+
 def test_promotional_catalog_filters_products(client):
     catalog = client.get("/")
     assert catalog.status_code == 200
