@@ -17,13 +17,13 @@
   {% for product in products %}
     <article class="card{% if product.promotional %} card--promotional{% endif %}">
       <div class="card-head">
+        {% if product.promotional %}
+          <span class="badge promotion-badge">Em promoção</span>
+        {% endif %}
         <div>
           <h3>{{ product.name }}</h3>
           <p>{{ product.description }}</p>
         </div>
-        {% if product.promotional %}
-          <span class="badge promotion-badge">Em promoção</span>
-        {% endif %}
       </div>
       <p class="price">{{ product.price|brl }}</p>
       <p class="muted">Categoria: {{ product.category }} | Estoque: {{ product.stock }}</p>
