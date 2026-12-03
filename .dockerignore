@@ -8,3 +8,7 @@ venv
 data/*.db
 dist
 build
+data/*.sqlite
+data/*.sqlite3
+.env.*
+**/__pycache__
