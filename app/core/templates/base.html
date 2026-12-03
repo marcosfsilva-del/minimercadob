@@ -16,6 +16,7 @@
         <a href="{{ url_for('web.catalog') }}">Catálogo</a>
         <a href="{{ url_for('web.cart') }}">Carrinho</a>
         <a href="{{ url_for('web.orders') }}">Pedidos</a>
+        <a href="{{ url_for('web.listar_favoritos') }}">Favoritos</a>
         {% for item in feature_menu_items %}
           <a href="{{ url_for(item.endpoint) }}">{{ item.label }}</a>
         {% endfor %}

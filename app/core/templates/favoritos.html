@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-title">
+  <div>
+    <h2>Meus favoritos</h2>
+    <p>Produtos que você marcou como favoritos no catálogo.</p>
+  </div>
+</section>
+
+{% if not products %}
+  <article class="panel favoritos-vazio">
+    <p>Você ainda não tem produtos favoritos.</p>
+    <p class="muted">Use o botão "Favoritar" no catálogo para adicionar produtos aqui.</p>
+    <a class="button-link" href="{{ url_for('web.catalog') }}">Ver catálogo</a>
+  </article>
+{% else %}
+  <section class="product-grid">
+    {% for product in products %}
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>{{ product.name }}</h3>
+            <p>{{ product.description }}</p>
+          </div>
+        </div>
+
+        <p class="price">{{ product.price|brl }}</p>
+        <p class="muted">Categoria: {{ product.category }}</p>
+
+        <form
+          method="post"
+          action="{{ url_for('web.remover_favorito', produto_id=product.id) }}"
+        >
+          <button type="submit">Remover dos favoritos</button>
+        </form>
+      </article>
+    {% endfor %}
+  </section>
+{% endif %}
+{% endblock %}

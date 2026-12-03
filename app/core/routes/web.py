@@ -147,3 +147,37 @@ def favoritar_produto(produto_id: int):
     session.modified = True
 
     return redirect(request.referrer or url_for("web.catalog"))
+    
+
+@web_bp.get("/favoritos")
+def listar_favoritos():
+    """
+    Requisito 089 - Filtro De Favoritos.
+
+    Exibe somente os produtos que o usuário marcou como favoritos.
+    """
+    favoritos = _favoritos()
+
+    with session_scope() as db:
+        products = list_products(db)
+
+    produtos_favoritos = [product for product in products if product.id in favoritos]
+
+    return render_template("favoritos.html", products=produtos_favoritos)
+
+
+@web_bp.post("/favoritos/remover/<int:produto_id>")
+def remover_favorito(produto_id: int):
+    """
+    Requisito 089 - Remove um produto da lista de favoritos.
+
+    Diferente de /favoritar (que liga e desliga), esta rota apenas remove.
+    """
+    favoritos = _favoritos()
+
+    if produto_id in favoritos:
+        favoritos.remove(produto_id)
+        session.modified = True
+        flash("Produto removido dos favoritos.")
+
+    return redirect(url_for("web.listar_favoritos"))
