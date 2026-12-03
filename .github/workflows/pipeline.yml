@@ -31,7 +31,7 @@ jobs:
       - name: Baixar codigo
         uses: actions/checkout@v6
       - name: Configurar Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Instalar dependencias
@@ -50,7 +50,7 @@ jobs:
       - name: Baixar codigo
         uses: actions/checkout@v6
       - name: Configurar Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Instalar dependencias
@@ -75,7 +75,7 @@ jobs:
       - name: Baixar codigo
         uses: actions/checkout@v6
       - name: Configurar Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Instalar dependencias
@@ -84,12 +84,38 @@ jobs:
         run: python -m compileall -q app scripts tasks.py
 
   # ---------------------------------------------------------------------------
+  # 4) SonarQube Cloud: analise estatica de qualidade e seguranca.
+  #    Fica DEPOIS dos testes e ANTES do Release. Com qualitygate.wait=true,
+  #    se o Quality Gate reprovar o job falha e a imagem NAO e publicada.
+  # ---------------------------------------------------------------------------
+  sonarqube:
+    name: SonarQube (Quality Gate)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo (historico completo para identificar o codigo novo)
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Baixar relatorio de cobertura gerado no job Test
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage
+      - name: Analise SonarQube Cloud
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_BRUNO }}
+        # organization e projectKey ficam em sonar-project.properties
+        with:
+          args: -Dsonar.qualitygate.wait=true
+
+  # ---------------------------------------------------------------------------
   # 5) Release: docker build -> Trivy (gate de seguranca) -> docker push
   #    Tudo no mesmo job: a imagem analisada pelo Trivy e exatamente a publicada.
   # ---------------------------------------------------------------------------
   release:
     name: Release (Docker + Trivy + Docker Hub)
-    needs: build
+    needs: sonarqube
     runs-on: ubuntu-latest
     env:
       IMAGE_LOCAL: minimercado:local
