@@ -1,6 +1,7 @@
-name: CI
+name: CI/CD
 on:
   push:
+  pull_request:
 
 jobs:
   lint:
@@ -29,11 +30,33 @@ jobs:
           python-version: "3.12"
       - name: Instalar dependencias
         run: python -m pip install -r requirements-dev.txt
-      - name: Testes com Pytest
-        run: python -m pytest -v
+      - name: Testes com Pytest (com cobertura XML)
+        run: python -m pytest -v --cov=app --cov-report=xml:coverage.xml
+      - name: Guardar cobertura para o Sonar
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+
+  sonar:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo (historico completo)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Baixar cobertura do job de teste
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage
+      - name: Analise SonarCloud
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_VITOR }}
 
   build:
-    needs: test
+    needs: sonar
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
@@ -46,5 +69,33 @@ jobs:
         run: python -m pip install -r requirements-dev.txt
       - name: Build com compileall
         run: python -m compileall -q app scripts tasks.py
-      - name: build com compileall 
-        run: python -m compileall -q app scripts tasks.py
+
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+      - name: Build da imagem Docker
+        run: docker build --build-arg COMMIT_SHA=${{ github.sha }} --build-arg APP_VERSION=1.0.0 -t minimercado:1.0 .
+      - name: Analise de vulnerabilidades com Trivy
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 minimercado:1.0
+      - name: Login no Docker Hub
+        run: echo "${{ secrets.DOCKERHUB_TOKEN_VITOR }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME_VITOR }}" --password-stdin
+      - name: Criar tag latest
+        run: docker tag minimercado:1.0 "${{ secrets.DOCKERHUB_USERNAME_VITOR }}/minimercado:latest"
+      - name: Criar tag com SHA curto
+        run: docker tag minimercado:1.0 "${{ secrets.DOCKERHUB_USERNAME_VITOR }}/minimercado:${GITHUB_SHA::7}"
+      - name: Publicar imagem latest
+        run: docker push "${{ secrets.DOCKERHUB_USERNAME_VITOR }}/minimercado:latest"
+      - name: Publicar imagem do SHA curto
+        run: docker push "${{ secrets.DOCKERHUB_USERNAME_VITOR }}/minimercado:${GITHUB_SHA::7}"
+
+  deploy:
+    needs: release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Solicitar deploy no Render
+        run: curl -fsS -X POST "${{ secrets.DEPLOY_HOOK_VITOR }}"
