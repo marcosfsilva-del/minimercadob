@@ -2,11 +2,7 @@ name: CI
 on:
   push:
     branches:
-      - 'feature/85-listar-movimentacoes'
-  pull_request:
-    branches:
-      - 'feature/85-listar-movimentacoes'
-    types: [opened, synchronize, reopened]
+      - 'feature/05-confirmacao-limpar-carrinho'
 
 jobs:
   lint:
