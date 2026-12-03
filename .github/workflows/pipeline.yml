@@ -1,6 +1,15 @@
 name: CI
 on:
   push:
+    branches:
+      - feature/15-filtros-produtos-promocionais
+
+permissions:
+  contents: read
+
+concurrency:
+  group: minimercado-kaiky
+  cancel-in-progress: false
 
 jobs:
   lint:
@@ -37,11 +46,56 @@ jobs:
       - name: Instalar dependencias
         run: python -m pip install -r requirements-dev.txt
         
-      - name: Testes com Pytest
-        run: python -m pytest -v
+      - name: Testes com Pytest e relatorio de cobertura
+        run: python -m pytest -v --cov --cov-report=xml
+
+      - name: Salvar relatorio de cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-coverage
+          path: coverage.xml
+          if-no-files-found: error
+
+  sonar:
+    name: SonarQube Cloud e Quality Gate
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION_KAIKY }}
+      SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY_KAIKY }}
+      SONAR_BRANCH: ${{ vars.SONAR_BRANCH_KAIKY || github.ref_name }}
+
+    steps:
+      - name: Baixar codigo e historico do Git
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Baixar relatorio de cobertura
+        uses: actions/download-artifact@v4
+        with:
+          name: python-coverage
+
+      - name: Confirmar configuracao do SonarQube Cloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_KAIKY }}
+        run: |
+          : "${SONAR_ORGANIZATION:?Configure a variavel SONAR_ORGANIZATION_KAIKY}"
+          : "${SONAR_PROJECT_KEY:?Configure a variavel SONAR_PROJECT_KEY_KAIKY}"
+          : "${SONAR_TOKEN:?Configure o secret SONAR_TOKEN_KAIKY}"
+
+      - name: Analisar codigo e aguardar Quality Gate
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_KAIKY }}
+        with:
+          args: >-
+            -Dsonar.organization=${{ env.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ env.SONAR_PROJECT_KEY }}
+            -Dsonar.branch.name=${{ env.SONAR_BRANCH }}
 
   build:
-    needs: test
+    needs: sonar
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
@@ -66,7 +120,7 @@ jobs:
         uses: actions/checkout@v4
         
       - name: Criar Imagem
-        run: docker build -t minimercado-kaiky:1.0 . 
+        run: docker build --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" -t minimercado-kaiky:1.0 .
         
       - name: Checar Vulnerabilidades
         uses: aquasecurity/trivy-action@v0.36.0
@@ -82,28 +136,23 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME_KAIKY_FERREIRA }}
           password: ${{ secrets.DOCKERHUB_TOKEN_KAIKY_FERREIRA }}
 
-      - name: Rotular Imagem
-        run: docker tag minimercado-kaiky:1.0 ksferreira35/minimercado-kaiky:${GITHUB_SHA::7} 
+      - name: Publicar imagem com o SHA do commit
+        run: |
+          image="ksferreira35/minimercado-kaiky:$(git rev-parse --short=7 HEAD)"
+          docker tag minimercado-kaiky:1.0 "$image"
+          docker push "$image"
 
-      - name: Push to Docker
-        run: docker push ksferreira35/minimercado-kaiky:${GITHUB_SHA::7} 
-
-      - name: Rotular Imagem
+      - name: Rotular imagem como latest
         run: docker tag minimercado-kaiky:1.0 ksferreira35/minimercado-kaiky:latest
 
-      - name: Push to Docker
-        run: docker push ksferreira35/minimercado-kaiky:latest 
-          
+      - name: Publicar imagem latest
+        run: docker push ksferreira35/minimercado-kaiky:latest
+
   deploy:
     needs: release
     runs-on: ubuntu-latest
     steps:
       - name: Deploy no Render
-        run: curl --request POST "${{ secrets.DEPLOY_HOOK_KAIKY }}"
-    
-    
-      
-          
-          
-        
-        
+        env:
+          DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK_KAIKY }}
+        run: curl --fail --silent --show-error --output /dev/null --request POST "$DEPLOY_HOOK"
