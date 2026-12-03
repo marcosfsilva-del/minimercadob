@@ -21,3 +21,7 @@ select = ["E", "F", "I", "B", "UP"]
 testpaths = ["tests", "app/features"]
 pythonpath = ["."]
 addopts = "-p no:asyncio"
+
+[tool.coverage.run]
+relative_files = true
+omit = ["*/tests/*", "tests/*", ".venv/*", "venv/*"]

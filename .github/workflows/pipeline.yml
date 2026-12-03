@@ -4,7 +4,10 @@ on:
   push:
 
 # Jobs em sequencia. Cada um so roda se o anterior passou:
-# lint -> test -> build -> release -> deploy -> dast
+# Actions fixadas pelo SHA completo do commit (a tag pode ser movida; o SHA nao).
+# lint -> test -> sonar -> build -> release -> deploy -> dast
+# O sonar analisa o codigo-fonte (bugs, code smells, duplicacao e cobertura) e
+# so libera o build se o Quality Gate do SonarQube Cloud for aprovado.
 # O release constroi a imagem Docker, analisa com o Trivy (security gate) e,
 # so se aprovada, publica no Docker Hub a MESMA imagem que foi analisada.
 # O deploy pede ao Render para rodar essa imagem e so termina verde quando
@@ -15,15 +18,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Configurar Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
 
       - name: Instalar dependencias
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install --only-binary :all: -r requirements-dev.txt
 
       - name: Lint com Ruff
         run: python -m ruff check .
@@ -33,33 +36,68 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Configurar Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
 
       - name: Instalar dependencias
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install --only-binary :all: -r requirements-dev.txt
 
       - name: Testes com Pytest
         run: python -m pytest -v
 
-  build:
+  # Analise de qualidade com SonarQube Cloud: depois dos testes, antes do release.
+  # O pytest gera o coverage.xml que o Sonar usa para medir a cobertura.
+  # sonar.qualitygate.wait=true (sonar-project.properties) faz o job esperar o
+  # Quality Gate e falhar se ele reprovar; ai build, release e deploy nao rodam.
+  # O token so existe no fork do aluno: no repositorio da turma a analise e pulada.
+  sonar:
     needs: test
     runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - name: Baixar codigo
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
 
       - name: Configurar Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
 
       - name: Instalar dependencias
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install --only-binary :all: -r requirements-dev.txt
+
+      - name: Testes com cobertura
+        run: python -m pytest --cov=. --cov-report=xml
+
+      - name: Analise SonarQube Cloud e Quality Gate
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+
+      - name: Aviso quando nao ha token
+        if: env.SONAR_TOKEN == ''
+        run: echo "SONAR_TOKEN nao configurado neste repositorio; analise do Sonar pulada."
+
+  build:
+    needs: sonar
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Configurar Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: python -m pip install --only-binary :all: -r requirements-dev.txt
 
       - name: Build com compileall
         run: python -m compileall -q app scripts tasks.py
@@ -71,26 +109,28 @@ jobs:
       image: ${{ steps.referencia.outputs.image }}
     steps:
       - name: Baixar codigo
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      # Uma unica referencia para build, Trivy e push: usuario/devops-market:versao-commit.
-      # A tag liga a imagem publicada ao commit que a gerou.
+      # Uma unica imagem para build, Trivy e push, com duas tags:
+      # versao-commit (rastreavel) e latest (referencia fixa que o Render usa).
       - name: Definir referencia da imagem
         id: referencia
         run: |
           NAMESPACE="${{ vars.DOCKERHUB_USERNAME }}"
           IMAGE="${NAMESPACE:-local}/devops-market:1.0.0-${GITHUB_SHA::7}"
+          LATEST="${NAMESPACE:-local}/devops-market:latest"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "LATEST=$LATEST" >> "$GITHUB_ENV"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
 
       # O commit vai para dentro da imagem e aparece em /api/health.
       - name: Build da imagem Docker
-        run: docker build -f Dockerfile --build-arg COMMIT_SHA="${GITHUB_SHA::7}" -t "$IMAGE" .
+        run: docker build -f Dockerfile --build-arg COMMIT_SHA="${GITHUB_SHA::7}" -t "$IMAGE" -t "$LATEST" .
 
       # Security gate: qualquer CVE HIGH ou CRITICAL reprova o job (exit-code 1)
       # e os passos de publicacao abaixo nao executam.
       - name: Analise de vulnerabilidades (Trivy)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}
           scanners: vuln
@@ -102,7 +142,7 @@ jobs:
       # Usuario vem de Variable; token vem de Secret.
       - name: Autenticar no Docker Hub
         if: github.event_name == 'push' && vars.DOCKERHUB_USERNAME != ''
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -111,7 +151,8 @@ jobs:
         if: github.event_name == 'push' && vars.DOCKERHUB_USERNAME != ''
         run: |
           docker push "$IMAGE"
-          echo "Imagem publicada: $IMAGE"
+          docker push "$LATEST"
+          echo "Imagem publicada: $IMAGE e $LATEST"
           echo "Digest: $(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
 
   # Deploy no Render (PaaS). Roda so em push e onde a Variable RENDER_APP_URL existe.
@@ -120,17 +161,17 @@ jobs:
     if: github.event_name == 'push' && vars.RENDER_APP_URL != ''
     runs-on: ubuntu-latest
     steps:
-      # O Deploy Hook e um segredo. O parametro imgURL diz ao Render qual imagem
-      # rodar: a mesma tag que o Trivy aprovou e o release publicou.
+      # O Deploy Hook e um segredo. O servico no Render esta configurado com a
+      # imagem docker.io/<usuario>/devops-market:latest; o hook so pede uma nova
+      # implantacao, e o Render baixa a latest que o release acabou de publicar.
       - name: Acionar Deploy Hook do Render
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
           IMAGE: ${{ needs.release.outputs.image }}
         run: |
-          IMG_URL=$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote("docker.io/" + os.environ["IMAGE"], safe=""))')
-          curl --fail --silent --show-error --request POST "${HOOK}&imgURL=${IMG_URL}"
+          curl --fail --silent --show-error --request POST "$HOOK"
           echo ""
-          echo "Deploy solicitado no Render para docker.io/$IMAGE"
+          echo "Deploy solicitado no Render (latest = $IMAGE)"
 
       # A resposta do hook so confirma que o pedido foi aceito. O health check
       # espera a URL publica responder com o commit DESTA execucao: assim prova
@@ -169,7 +210,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: ZAP Baseline
-        uses: zaproxy/action-baseline@v0.15.0
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
         with:
           target: ${{ vars.RENDER_APP_URL }}
           fail_action: false

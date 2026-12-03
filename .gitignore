@@ -10,3 +10,5 @@ build/
 data/*.db
 data/*.sqlite
 data/*.sqlite3
+coverage.xml
+.coverage
