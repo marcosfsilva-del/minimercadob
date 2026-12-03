@@ -14,7 +14,9 @@
       </div>
       <nav>
         <a href="{{ url_for('web.catalog') }}">Catálogo</a>
-        <a href="{{ url_for('web.cart') }}">Carrinho</a>
+        <a href="{{ url_for('web.cart') }}">
+          Carrinho <span class="cart-count" aria-label="{{ cart_count }} itens no carrinho">{{ cart_count }}</span>
+        </a>
         <a href="{{ url_for('web.orders') }}">Pedidos</a>
         {% for item in feature_menu_items %}
           <a href="{{ url_for(item.endpoint) }}">{{ item.label }}</a>

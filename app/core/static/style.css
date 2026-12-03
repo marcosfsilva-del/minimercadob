@@ -74,6 +74,18 @@ nav a {
   color: #25322b;
 }
 
+.cart-count {
+  align-items: center;
+  background: #244b35;
+  border-radius: 999px;
+  color: #ffffff;
+  display: inline-flex;
+  font-size: 12px;
+  justify-content: center;
+  min-width: 20px;
+  padding: 2px 6px;
+}
+
 button.secondary {
   background: #ffffff;
   border-color: #e0c4c4;

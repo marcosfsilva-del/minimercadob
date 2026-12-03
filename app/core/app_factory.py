@@ -1,4 +1,4 @@
-from flask import Flask
+from flask import Flask, session
 
 from app.core.config import settings
 from app.core.database import init_database
@@ -24,9 +24,11 @@ def create_app() -> Flask:
 
     @app.context_processor
     def feature_context():
+        cart = session.get("cart", {})
         return {
             "feature_menu_items": registry.menu_items(),
             "slot_renderers": registry.slot_renderers,
+            "cart_count": sum(cart.values()),
         }
 
     @app.template_filter("brl")
