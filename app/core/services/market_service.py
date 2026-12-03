@@ -1,5 +1,5 @@
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.models import InventoryMovement, Order, OrderItem, Product
 
@@ -9,11 +9,20 @@ def list_products(session: Session) -> list[Product]:
 
 
 def list_orders(session: Session) -> list[Order]:
-    return list(session.scalars(select(Order).order_by(Order.created_at.desc())))
+    statement = (
+        select(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.product))
+        .order_by(Order.created_at.desc(), Order.id.desc())
+    )
+    return list(session.scalars(statement))
 
 
 def get_order(session: Session, order_id: int) -> Order | None:
-    return session.get(Order, order_id)
+    return session.get(
+        Order,
+        order_id,
+        options=[selectinload(Order.items).selectinload(OrderItem.product)],
+    )
 
 
 def create_order(

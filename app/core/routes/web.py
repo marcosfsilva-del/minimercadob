@@ -84,6 +84,10 @@ def finish_checkout():
         payload = [
             {"product_id": item["product"].id, "quantity": item["quantity"]} for item in items
         ]
+        if not payload:
+            flash("Adicione produtos ao carrinho antes de finalizar.")
+            return redirect(url_for("web.cart"))
+
         create_order(db, payload, request.form.get("customer_name"))
 
     session["cart"] = {}
