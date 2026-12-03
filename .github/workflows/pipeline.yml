@@ -61,6 +61,10 @@ jobs:
 
       - name: Analisar codigo e aguardar Quality Gate
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 
+        with:
+          args: >
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY_GABRIEL_CIRINO }}
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION_GABRIEL_CIRINO }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_GABRIEL_CIRINO }}
 
