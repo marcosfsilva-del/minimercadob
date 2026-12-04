@@ -8,3 +8,6 @@ venv
 data/*.db
 dist
 build
+.coverage
+coverage.xml
+.scannerwork

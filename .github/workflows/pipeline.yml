@@ -1,83 +1,186 @@
-
 name: MiniMercado CI Pipeline
+
+# Fluxo da issue #33 (regra de frete gratis):
+# Lint -> Test -> SonarQube + Build -> Release (Docker + Trivy + Docker Hub) -> Deploy (Render)
 
 on:
   push:
+  workflow_dispatch:
+
+# Evita dois deploys da mesma branch ao mesmo tempo.
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements-dev.txt
-
-      - name: Run Ruff
-        run: python -m ruff check .
-
-  test:
-    needs: lint
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements-dev.txt
-
-      - name: Run pytest
-        run: python -m pytest -v
-
-  build:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements-dev.txt
-
-      - name: Build validation
-        run: python -m compileall -q app scripts tasks.py
-
-  docker-build:
-    needs: build
+    name: 1 - Lint (Ruff)
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
         uses: actions/checkout@v6
 
-      - name: Criar imagem
-        run: docker build -t minimercado-livmoorais:1.0 .
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-      - name: Checar vulnerabilidades
-        uses: aquasecurity/trivy-action@0.36.0
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Executar Ruff
+        run: python -m ruff check .
+
+  test:
+    name: 2 - Test (Pytest + cobertura)
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v6
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Executar Pytest com cobertura
+        run: python -m pytest -v --cov=app --cov-report=term --cov-report=xml:coverage.xml
+
+      - name: Guardar relatorio de cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+
+  sonarqube:
+    name: 3 - SonarQube Cloud (Quality Gate)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo com historico completo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Baixar relatorio de cobertura
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage
+
+      # Action de terceiros fixada pelo commit (v8.5.1): a tag nao pode ser trocada por outro codigo.
+      # qualitygate.wait faz o job falhar se o Quality Gate for reprovado.
+      - name: Analisar codigo e aguardar o Quality Gate
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_LIVMOORAIS }}
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
+
+  build:
+    name: 4 - Build (compileall)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v6
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Validar a construcao da aplicacao
+        run: python -m compileall -q app scripts tasks.py
+
+  release:
+    name: 5 - Release (Docker + Trivy + Docker Hub)
+    needs: [build, sonarqube]
+    runs-on: ubuntu-latest
+    env:
+      # Repositorio de imagens da aluna no Docker Hub (o mesmo configurado no Render).
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME_LIVMOORAIS }}
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v6
+
+      - name: Criar imagem
+        run: |
+          docker build \
+            --build-arg COMMIT_SHA="$GITHUB_SHA" \
+            --build-arg APP_VERSION="1.0.0-${GITHUB_SHA::7}" \
+            -t minimercado:1.0 .
+
+      # Action de terceiros fixada pelo commit (v0.36.0): a tag nao pode ser trocada por outro codigo.
+      # exit-code 1 reprova o job se houver vulnerabilidade HIGH ou CRITICAL com correcao disponivel.
+      - name: Checar vulnerabilidades com Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: image
-          image-ref: minimercado-livmoorais:1.0
-          severity: "HIGH,CRITICAL"
-          exit-code: "1"
+          image-ref: minimercado:1.0
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Entrar no Docker Hub
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN_LIVMOORAIS }}
+        run: echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+
+      # docker tag so da um nome a imagem dentro do runner.
+      - name: Identificar imagem latest e do commit
+        run: |
+          docker tag minimercado:1.0 "$DOCKERHUB_USERNAME/minimercado:latest"
+          docker tag minimercado:1.0 "$DOCKERHUB_USERNAME/minimercado:${GITHUB_SHA::7}"
+
+      # E o push que envia a imagem ao Docker Hub; o Render usa a tag latest.
+      - name: Publicar imagem latest
+        run: |
+          docker push "$DOCKERHUB_USERNAME/minimercado:latest"
+          docker push "$DOCKERHUB_USERNAME/minimercado:${GITHUB_SHA::7}"
+
+  deploy:
+    name: 6 - Deploy (Render)
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Solicitar deploy ao Render pelo Deploy Hook
+        env:
+          DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK_LIVMOORAIS }}
+        run: curl -fsS -X POST "$DEPLOY_HOOK"
+
+      # O Render leva alguns minutos para trocar a versao. O /api/health devolve o commit
+      # gravado na imagem, entao o job so passa quando a versao nova estiver no ar.
+      - name: Conferir /api/health com o commit publicado
+        env:
+          APP_URL: ${{ secrets.RENDER_APP_URL_LIVMOORAIS }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "Secret RENDER_APP_URL_LIVMOORAIS nao cadastrado: conferencia pulada."
+            exit 0
+          fi
+          for tentativa in $(seq 1 30); do
+            resposta=$(curl -fsS "${APP_URL%/}/api/health" || true)
+            echo "Tentativa $tentativa: $resposta"
+            if echo "$resposta" | grep -q "$GITHUB_SHA"; then
+              echo "Versao do commit $GITHUB_SHA no ar."
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "O Render ainda nao respondeu com o commit $GITHUB_SHA."
+          exit 1
