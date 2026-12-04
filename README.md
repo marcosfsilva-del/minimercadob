@@ -66,4 +66,12 @@ Não altere `app/core/*` para implementar uma feature comum. O aluno deve trabal
 
 ## CI
 
-Este esqueleto não entrega workflow pronto. Cada aluno cria sua própria pipeline na branch, em `.github/workflows/<nome-do-aluno-ou-feature>.yml`, usando os comandos base acima.
+O workflow `.github/workflows/pipeline.yml` executa Lint, Test, Build, Release
+(Trivy e publicacao das tags `1.0`, `latest` e SHA curto no Docker Hub) e Deploy
+no Render. Configure os Secrets `DOCKER_USER_M`, `DOCKER_TOKEN_MARCOS` e
+`RENDER_DEPLOY_HOOK` no GitHub antes de executar o fluxo.
+
+O servico do Render deve usar a imagem
+`docker.io/SEU_USUARIO/minimercado-nomealuno:latest`. Consulte
+[docs/pipeline-guide.md](docs/pipeline-guide.md) para detalhes e para a etapa
+opcional do SonarQube Cloud.
