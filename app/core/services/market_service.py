@@ -4,9 +4,15 @@ from sqlalchemy.orm import Session
 from app.core.models import InventoryMovement, Order, OrderItem, Product
 
 
-def list_products(session: Session) -> list[Product]:
-    return list(session.scalars(select(Product).order_by(Product.name)))
+def list_products(session: Session, order: str = "name_asc") -> list[Product]:
+    if order == "price_asc":
+        ordering = Product.price.asc()
+    elif order == "price_desc":
+        ordering = Product.price.desc()
+    else:
+        ordering = Product.name.asc()
 
+    return list(session.scalars(select(Product).order_by(ordering)))
 
 def list_orders(session: Session) -> list[Order]:
     return list(session.scalars(select(Order).order_by(Order.created_at.desc())))
