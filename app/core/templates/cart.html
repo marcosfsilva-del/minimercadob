@@ -27,7 +27,8 @@
           </div>
           <div class="quantity-row">
             <form method="post" action="{{ url_for('web.update_cart', product_id=item.product.id) }}">
-              <input type="number" name="quantity" min="1" max="{{ item.product.stock }}" value="{{ item.quantity }}">
+              <label for="quantity-{{ item.product.id }}">Quantidade</label>
+              <input id="quantity-{{ item.product.id }}" type="number" name="quantity" min="1" max="{{ item.product.stock }}" value="{{ item.quantity }}">
               <button type="submit">Atualizar</button>
             </form>
             <form method="post" action="{{ url_for('web.remove_from_cart', product_id=item.product.id) }}">
