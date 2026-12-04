@@ -121,18 +121,18 @@ jobs:
       - name: Login no Docker Hub
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKER_USERNAME_MARIACLARA }}
+          username: ${{ vars.DOCKER_USERNAME_MARIACLARA }}
           password: ${{ secrets.DOCKER_TOKEN_MARIACLARA }}
 
       - name: Enviar imagem com o commit
         run: |
-          docker tag minimercadob-mariaclarapma:1.0 ${{ secrets.DOCKER_USERNAME_MARIACLARA }}/minimercadob-mariaclarapma:${GITHUB_SHA::7}
-          docker push ${{ secrets.DOCKER_USERNAME_MARIACLARA }}/minimercadob-mariaclarapma:${GITHUB_SHA::7}
+          docker tag minimercadob-mariaclarapma:1.0 ${{ vars.DOCKER_USERNAME_MARIACLARA }}/minimercadob-mariaclarapma:${GITHUB_SHA::7}
+          docker push ${{ vars.DOCKER_USERNAME_MARIACLARA }}/minimercadob-mariaclarapma:${GITHUB_SHA::7}
 
       - name: Enviar imagem latest
         run: |
-          docker tag minimercadob-mariaclarapma:1.0 ${{ secrets.DOCKER_USERNAME_MARIACLARA }}/minimercadob-mariaclarapma:latest
-          docker push ${{ secrets.DOCKER_USERNAME_MARIACLARA }}/minimercadob-mariaclarapma:latest
+          docker tag minimercadob-mariaclarapma:1.0 ${{ vars.DOCKER_USERNAME_MARIACLARA }}/minimercadob-mariaclarapma:latest
+          docker push ${{ vars.DOCKER_USERNAME_MARIACLARA }}/minimercadob-mariaclarapma:latest
 
   deploy:
     name: DEPLOY
