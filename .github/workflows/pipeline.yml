@@ -1,0 +1,160 @@
+name: Pipeline
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Executar Ruff
+        run: python -m ruff check .
+
+  test:
+    name: Test
+    needs: lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Preparar banco
+        run: python tasks.py db-seed
+
+      - name: Executar testes
+        run: python -m pytest -v
+
+  sonarqube:
+    name: SonarQube
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: SonarQube Scan #teste sonar
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.base_ref == 'main')
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_LUCASFMORAIS }}
+
+  build:
+    name: Build
+    needs: sonarqube
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Executar build
+        run: python -m compileall app scripts tasks.py
+
+        
+  docker-build: 
+    name: Docker-Build
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Criar Imagem
+        run: docker build -t minimercado-lucasfmorais:1.0 .
+        
+      - name: Trivy - Relatorio de vulnerabilidades
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: minimercado-lucasfmorais:1.0
+          severity: "HIGH,CRITICAL"
+          exit-code: '0'
+
+      - name: Trivy - Bloquear vulnerabilidades criticas
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: minimercado-lucasfmorais:1.0
+          severity: "CRITICAL"
+          exit-code: '1'
+
+      - name: Login no Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME_LUCASFMORAIS }}
+          password: ${{ secrets.DOCKERHUB_TOKEN_LUCASFMORAIS }}
+
+      - name: Identificar imagem latest
+        if: github.event_name == 'push'
+        run: docker tag minimercado-lucasfmorais:1.0 dockingshit2026/minimercado:latest
+
+      - name: Publicar imagem no Docker Hub
+        if: github.event_name == 'push'
+        run: docker push dockingshit2026/minimercado:latest
+
+  deploy:
+    name: Deploy
+    needs: docker-build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+
+    steps:
+      - name: Acionar Deploy Hook do Render
+        run: |
+          curl --fail --silent --show-error \
+            --request POST \
+            "${{ secrets.DEPLOY_HOOK_LUCASFMORAIS }}"
+
+      - name: Validar aplicacao publicada
+        run: |
+          echo "Aguardando a aplicacao ficar disponivel..."
+
+          for i in {1..30}; do
+            if curl --fail --silent --show-error \
+              "${{ vars.RENDER_APP_URL_LUCASFMORAIS }}/api/health"; then
+              echo "Aplicacao respondeu com sucesso!"
+              exit 0
+            fi
+
+            echo "Tentativa $i/30. Aguardando 10 segundos..."
+            sleep 10
+          done
+
+          echo "A aplicacao nao respondeu dentro do tempo esperado."
+          exit 1
