@@ -38,7 +38,13 @@ jobs:
         run: python -m pip install -r requirements-dev.txt
         
       - name: Testes com Pytest
-        run: python -m pytest -v
+        run: python -m pytest -v --cov --cov-report=xml
+
+      - name: Salvar relatorio de cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
 
   build:
     needs: test
@@ -59,13 +65,19 @@ jobs:
         run: python -m compileall -q app scripts tasks.py
 
   sonarqube:
-    needs: build
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Baixar relatorio de cobertura
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage
+
       - name: Analise com SonarQube Cloud
         uses: SonarSource/sonarqube-scan-action@v4
         env:
