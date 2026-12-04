@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="narrow stack" aria-labelledby="lookup-title">
+  <div>
+    <h2 id="lookup-title">Consultar pedido</h2>
+    <p class="muted" id="code-help">Informe o código público exibido após finalizar a compra.</p>
+  </div>
+
+  <form class="panel stack" method="get" action="{{ url_for('buscar_pedido.page') }}">
+    <label for="code">Código público do pedido</label>
+    <div class="quantity-row">
+      <input id="code" name="code" value="{{ code }}" placeholder="ABC-2345"
+             aria-describedby="code-help" autocomplete="off" spellcheck="false" required>
+      <button type="submit">Buscar pedido</button>
+    </div>
+  </form>
+
+  {% if order %}
+    <article class="panel">
+      <div class="card-head">
+        <div>
+          <h3>Pedido {{ order.public_code }}</h3>
+          <p class="muted">{{ order.customer_name or "Cliente não informado" }}</p>
+        </div>
+        <p class="price">{{ order.total|brl }}</p>
+      </div>
+      <ul>
+        {% for item in order.items %}
+          <li>{{ item.quantity }}x {{ item.product.name }} - {{ item.subtotal|brl }}</li>
+        {% endfor %}
+      </ul>
+    </article>
+  {% elif searched %}
+    <div class="flash" role="status">
+      <p>Pedido não encontrado. Confira o código e tente novamente.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
