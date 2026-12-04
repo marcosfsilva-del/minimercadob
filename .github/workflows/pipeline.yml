@@ -5,6 +5,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # Imagem local e repositorio no Docker Hub: docker.io/<usuario>/minimercado
+  IMAGE_NAME: minimercado
+  # URL publica do servico no Render (Settings > Secrets and variables > Actions > Variables)
+  APP_URL: ${{ vars.RENDER_APP_URL_LORDEXZIN }}
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -35,6 +41,41 @@ jobs:
       - name: Testes com Pytest
         run: python -m pytest -v
 
+  # Analise de qualidade (SonarQube Cloud): depois dos testes e antes do Release.
+  # So executa se o secret SONAR_TOKEN_LORDEXZIN estiver cadastrado.
+  sonar:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_LORDEXZIN }}
+    steps:
+      - name: Baixar codigo (historico completo para o Sonar)
+        if: env.SONAR_TOKEN != ''
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Configurar Python
+        if: env.SONAR_TOKEN != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Gerar cobertura dos testes
+        if: env.SONAR_TOKEN != ''
+        run: |
+          python -m pip install -r requirements-dev.txt pytest-cov
+          python -m pytest --cov=app --cov-report=xml
+      - name: Analise SonarQube Cloud + Quality Gate
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v5
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION_LORDEXZIN }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY_LORDEXZIN }}
+            -Dsonar.qualitygate.wait=true
+      - name: SonarQube nao configurado
+        if: env.SONAR_TOKEN == ''
+        run: echo "Secret SONAR_TOKEN_LORDEXZIN ausente - analise SonarQube ignorada."
+
   build:
     needs: test
     runs-on: ubuntu-latest
@@ -51,44 +92,43 @@ jobs:
         run: python -m compileall -q app scripts tasks.py
 
   release:
-    needs: build
+    needs: [build, sonar]
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
         uses: actions/checkout@v4
+
       - name: Criar Imagem
-        run: docker build -t minimercado-nomealuno:1.0 .      
-      - name: Checar Vulnerabilidades
+        run: >
+          docker build --platform linux/amd64
+          --build-arg COMMIT_SHA=${{ github.sha }}
+          -t ${{ env.IMAGE_NAME }}:1.0 .
+
+      - name: Checar Vulnerabilidades (Trivy)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
-          image-ref: minimercado-nomealuno:1.0
+          image-ref: ${{ env.IMAGE_NAME }}:1.0
           severity: "HIGH,CRITICAL"
-          exit-code: '0'
+          exit-code: "0"
 
-      - name: Login no dockerhub
+      - name: Login no Docker Hub
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKER_USER_M }}
-          password: ${{ secrets.DOCKER_TOKEN_MARCOS }}
-
-      - name: Identificar imagem 1.0
-        run: docker tag minimercado-nomealuno:1.0 ${{ secrets.DOCKER_USER_M }}/minimercado-nomealuno:1.0
-
-      - name: Identificar imagem latest
-        run: docker tag minimercado-nomealuno:1.0 ${{ secrets.DOCKER_USER_M }}/minimercado-nomealuno:latest
+          username: ${{ secrets.DOCKERHUB_USERNAME_LORDEXZIN }}
+          password: ${{ secrets.DOCKERHUB_TOKEN_LORDEXZIN }}
 
       - name: Identificar imagem pelo commit
-        run: docker tag minimercado-nomealuno:1.0 ${{ secrets.DOCKER_USER_M }}/minimercado-nomealuno:${GITHUB_SHA::7}
-
-      - name: Publicar imagem latest
-        run: docker push ${{ secrets.DOCKER_USER_M }}/minimercado-nomealuno:latest
-
-      - name: Publicar imagem 1.0
-        run: docker push ${{ secrets.DOCKER_USER_M }}/minimercado-nomealuno:1.0
+        run: docker tag ${{ env.IMAGE_NAME }}:1.0 ${{ secrets.DOCKERHUB_USERNAME_LORDEXZIN }}/${{ env.IMAGE_NAME }}:${GITHUB_SHA::7}
 
       - name: Publicar imagem pelo commit
-        run: docker push ${{ secrets.DOCKER_USER_M }}/minimercado-nomealuno:${GITHUB_SHA::7}
+        run: docker push ${{ secrets.DOCKERHUB_USERNAME_LORDEXZIN }}/${{ env.IMAGE_NAME }}:${GITHUB_SHA::7}
+
+      - name: Identificar imagem latest
+        run: docker tag ${{ env.IMAGE_NAME }}:1.0 ${{ secrets.DOCKERHUB_USERNAME_LORDEXZIN }}/${{ env.IMAGE_NAME }}:latest
+
+      - name: Publicar imagem latest
+        run: docker push ${{ secrets.DOCKERHUB_USERNAME_LORDEXZIN }}/${{ env.IMAGE_NAME }}:latest
 
   deploy:
     needs: release
@@ -96,5 +136,34 @@ jobs:
     steps:
       - name: Solicitar deploy no Render
         env:
-          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
-        run: curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK"
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_LORDEXZIN }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "Erro: secret RENDER_DEPLOY_HOOK_LORDEXZIN nao configurado."
+            exit 1
+          fi
+          curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK"
+
+  # Confirma que o Render esta servindo ESTE commit (nao so que respondeu 200).
+  health-check:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar /api/health e commit implantado
+        run: |
+          BASE_URL="${APP_URL%/}"
+          if [ -z "$BASE_URL" ]; then
+            echo "Erro: variavel RENDER_APP_URL_LORDEXZIN nao definida."
+            exit 1
+          fi
+          for tentativa in $(seq 1 36); do
+            RESPOSTA=$(curl -fsS -m 10 "${BASE_URL}/api/health" || true)
+            echo "Tentativa ${tentativa}/36: ${RESPOSTA}"
+            if echo "$RESPOSTA" | grep -q "\"commit\": *\"${GITHUB_SHA}\""; then
+              echo "Health check OK: Render servindo o commit ${GITHUB_SHA}"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Health check falhou: o commit ${GITHUB_SHA} nao apareceu em ${BASE_URL}/api/health"
+          exit 1
