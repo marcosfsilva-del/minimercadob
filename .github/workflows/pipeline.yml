@@ -72,7 +72,7 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_ANDRE }}
 
   release:
-    needs: build
+    needs: sonarqube
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
