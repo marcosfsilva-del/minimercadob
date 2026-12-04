@@ -1,6 +1,15 @@
-name: CI
+name: Entrega do Minimercado | Issue 23
 on:
   push:
+    branches:
+      - feature/23-buscar-pedido-por-codigo
+
+permissions:
+  contents: read
+
+concurrency:
+  group: minimercado-ze01-render
+  cancel-in-progress: false
 
 jobs:
   lint:
@@ -47,11 +56,66 @@ jobs:
       - name: Build com compileall
         run: python -m compileall -q app scripts tasks.py
 
-  docker-build:
+  release:
+    name: Release
     needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
         uses: actions/checkout@v4
-      - name: Criar Imagem
-        run: docker build -t minimercado-nomealuno:1.0 .  
+      - name: Construir imagem Docker
+        run: |
+          docker build --pull --platform linux/amd64 --build-arg COMMIT_SHA="$GITHUB_SHA" \
+            --tag minimercado:"$GITHUB_SHA" .
+      - name: Analisar imagem com Trivy
+        run: |
+          docker save --output "$RUNNER_TEMP/minimercado.tar" minimercado:"$GITHUB_SHA"
+          docker run --rm \
+            --mount "type=bind,source=$RUNNER_TEMP/minimercado.tar,target=/image.tar,readonly" \
+            ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar \
+            --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+      - name: Publicar no Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.ZE01_DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.ZE01_DOCKERHUB_TOKEN }}
+        run: |
+          : "${DOCKERHUB_USERNAME:?Configure a variável ZE01_DOCKERHUB_USERNAME no GitHub}"
+          : "${DOCKERHUB_TOKEN:?Configure o secret ZE01_DOCKERHUB_TOKEN no GitHub}"
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          image="docker.io/$DOCKERHUB_USERNAME/minimercado"
+          docker tag minimercado:"$GITHUB_SHA" "$image:$GITHUB_SHA"
+          docker push "$image:$GITHUB_SHA"
+          docker tag minimercado:"$GITHUB_SHA" "$image:latest"
+          docker push "$image:latest"
+
+  deploy:
+    name: Deploy no Render
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - name: Acionar Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.ZE01_RENDER_DEPLOY_HOOK_URL }}
+          RENDER_APP_URL: ${{ vars.ZE01_RENDER_APP_URL }}
+        run: |
+          : "${RENDER_DEPLOY_HOOK_URL:?Configure o secret ZE01_RENDER_DEPLOY_HOOK_URL no GitHub}"
+          : "${RENDER_APP_URL:?Configure a variável ZE01_RENDER_APP_URL no GitHub}"
+          curl --fail --silent --show-error --max-time 30 --request POST "$RENDER_DEPLOY_HOOK_URL"
+      - name: Conferir o commit publicado em /api/health
+        env:
+          RENDER_APP_URL: ${{ vars.ZE01_RENDER_APP_URL }}
+        run: |
+          for attempt in {1..60}; do
+            if payload=$(curl --fail --silent --max-time 10 "${RENDER_APP_URL%/}/api/health") &&
+               jq -e --arg sha "$GITHUB_SHA" '.status == "ok" and .commit == $sha' \
+                 <<< "$payload" > /dev/null 2>&1; then
+              printf '%s\n' "$payload"
+              exit 0
+            fi
+            echo "Aguardando Render publicar $GITHUB_SHA ($attempt/60)..."
+            sleep 15
+          done
+          echo '::error::O Render não retornou o commit esperado. Confira o último deploy e os logs.'
+          exit 1

@@ -10,8 +10,14 @@ RUN python -m compileall -q app scripts tasks.py
 FROM python:3.12-slim
 
 WORKDIR /app
+ARG COMMIT_SHA=local
+ENV COMMIT_SHA=${COMMIT_SHA}
 ENV PORT=3000
 ENV DATABASE_URL=sqlite:///data/devops_market.db
+
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /install /usr/local
 COPY . .
