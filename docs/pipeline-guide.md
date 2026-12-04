@@ -3,7 +3,7 @@
 O workflow `.github/workflows/pipeline.yml` executa a entrega na ordem abaixo:
 
 ```text
-Lint → Test → SonarQube (opcional) → Build → Release → Deploy → Health check
+Lint → Test → SonarQube (opcional) → Build → Release → Deploy → Health check → DAST (opcional)
 ```
 
 Os jobs Lint, Test e Build instalam as dependencias e executam, respectivamente:
@@ -45,3 +45,7 @@ Configure em Settings → Secrets and variables → Actions:
 | `SONAR_TOKEN_LORDEXZIN` | Secret | Token do SonarQube Cloud (opcional, para SS) |
 | `SONAR_ORGANIZATION_LORDEXZIN` | Variable | Chave da organizacao no SonarQube Cloud |
 | `SONAR_PROJECT_KEY_LORDEXZIN` | Variable | Chave do projeto no SonarQube Cloud |
+
+O job DAST (opcional) roda o ZAP Baseline contra a URL publicada, depois do
+health check. E um scan passivo com `fail_action: false`: os alertas aparecem no
+log, mas nao reprovam a pipeline.

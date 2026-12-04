@@ -167,3 +167,15 @@ jobs:
           done
           echo "Health check falhou: o commit ${GITHUB_SHA} nao apareceu em ${BASE_URL}/api/health"
           exit 1
+
+  # Extra opcional (slide 52): DAST passivo com ZAP Baseline, nao bloqueia a pipeline.
+  dast:
+    needs: health-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: ZAP Baseline
+        uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: ${{ vars.RENDER_APP_URL_LORDEXZIN }}
+          fail_action: false
+          allow_issue_writing: false
