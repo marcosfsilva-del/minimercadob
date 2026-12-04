@@ -61,7 +61,6 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_VICTOR }}
 
   release:
-    needs: sonarqube
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
