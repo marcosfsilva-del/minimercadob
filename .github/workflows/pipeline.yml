@@ -110,3 +110,34 @@ jobs:
       - name: Publicar imagem no Docker Hub
         if: github.event_name == 'push'
         run: docker push dockingshit2026/minimercado:latest
+
+  deploy:
+    name: Deploy
+    needs: docker-build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+
+    steps:
+      - name: Acionar Deploy Hook do Render
+        run: |
+          curl --fail --silent --show-error \
+            --request POST \
+            "${{ secrets.DEPLOY_HOOK_LUCASFMORAIS }}"
+
+      - name: Validar aplicacao publicada
+        run: |
+          echo "Aguardando a aplicacao ficar disponivel..."
+
+          for i in {1..30}; do
+            if curl --fail --silent --show-error \
+              "${{ vars.RENDER_APP_URL_LUCASFMORAIS }}/api/health"; then
+              echo "Aplicacao respondeu com sucesso!"
+              exit 0
+            fi
+
+            echo "Tentativa $i/30. Aguardando 10 segundos..."
+            sleep 10
+          done
+
+          echo "A aplicacao nao respondeu dentro do tempo esperado."
+          exit 1
