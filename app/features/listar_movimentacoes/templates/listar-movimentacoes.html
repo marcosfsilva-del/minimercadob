@@ -3,8 +3,50 @@
 {% block content %}
 <section class="page-title">
   <div>
-    <h2>Listar Movimentacoes</h2>
-    <p>Feature em desenvolvimento.</p>
+    <h2>Movimentações de estoque</h2>
+    <p>Consulte entradas e saídas de produtos registradas no mercado.</p>
   </div>
+</section>
+
+<section class="toolbar">
+  <form method="get">
+    <label for="movement-product">Produto</label>
+    <select id="movement-product" name="product_id">
+      <option value="">Todos os produtos</option>
+      {% for product in products %}
+        <option value="{{ product.id }}" {% if selected_product_id == product.id|string %}selected{% endif %}>
+          {{ product.name }}
+        </option>
+      {% endfor %}
+    </select>
+    <button type="submit">Filtrar</button>
+  </form>
+</section>
+
+<section>
+  {% if movements %}
+    <table>
+      <thead>
+        <tr>
+          <th>Produto</th>
+          <th>Tipo</th>
+          <th>Quantidade</th>
+          <th>Data</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for movement in movements %}
+          <tr>
+            <td>{{ movement.product.name }}</td>
+            <td>{% if movement.type == "SALE" %}Venda{% else %}Reposição{% endif %}</td>
+            <td>{{ movement.quantity }}</td>
+            <td>{{ movement.created_at.strftime("%d/%m/%Y %H:%M") if movement.created_at else "-" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Nenhuma movimentação encontrada.</p>
+  {% endif %}
 </section>
 {% endblock %}
