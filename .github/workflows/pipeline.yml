@@ -89,14 +89,15 @@ jobs:
       - name: Wait for Render health check
         env:
           RENDER_APP_URL: ${{ secrets.RENDER_APP_URL }}
+          EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           for attempt in $(seq 1 24); do
             response=$(curl --silent --show-error --fail "$RENDER_APP_URL/api/health" || true)
-            if echo "$response" | jq -e '.status == "ok"' >/dev/null; then
+            if echo "$response" | jq -e --arg commit "$EXPECTED_COMMIT" '.status == "ok" and .commit == $commit' >/dev/null; then
               echo "Render is healthy: $response"
               exit 0
             fi
-            echo "Health check attempt $attempt/24 not ready: $response"
+            echo "Health check attempt $attempt/24 waiting for commit $EXPECTED_COMMIT: $response"
             sleep 10
           done
           echo "Render did not become healthy in time" >&2
