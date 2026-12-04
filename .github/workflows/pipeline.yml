@@ -138,13 +138,35 @@ jobs:
     name: DEPLOY
     needs: release
     runs-on: ubuntu-latest
+    env:
+      DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK_MARIACLARA }}
+      APP_URL: ${{ vars.RENDER_APP_URL_MARIACLARA }}
     steps:
+      - name: Avisar se o deploy hook nao existe
+        if: env.DEPLOY_HOOK == ''
+        run: echo "Secret DEPLOY_HOOK_MARIACLARA ainda nao cadastrado. Deploy pulado."
+
       - name: Deploy no Render
-        env:
-          DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK_MARIACLARA }}
+        if: env.DEPLOY_HOOK != ''
+        run: curl --fail --silent --show-error --request POST "$DEPLOY_HOOK"
+
+      - name: Avisar se a URL do app nao existe
+        if: env.DEPLOY_HOOK != '' && env.APP_URL == ''
+        run: echo "Variable RENDER_APP_URL_MARIACLARA ainda nao cadastrada. Smoke test pulado."
+
+      - name: Smoke test em /api/health
+        if: env.DEPLOY_HOOK != '' && env.APP_URL != ''
         run: |
-          if [ -z "$DEPLOY_HOOK" ]; then
-            echo "Secret DEPLOY_HOOK_MARIACLARA ainda nao cadastrado. Deploy pulado."
-            exit 0
-          fi
-          curl --fail --request POST "$DEPLOY_HOOK"
+          esperado="${GITHUB_SHA::7}"
+          echo "Aguardando o commit $esperado em $APP_URL/api/health"
+          for tentativa in $(seq 1 40); do
+            resposta=$(curl --silent --max-time 60 "$APP_URL/api/health" || true)
+            echo "Tentativa $tentativa: $resposta"
+            if echo "$resposta" | grep -q '"status":"ok"' && echo "$resposta" | grep -q "\"commit\":\"$esperado\""; then
+              echo "Versao $esperado no ar e saudavel."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "A versao $esperado nao entrou no ar em 10 minutos."
+          exit 1
