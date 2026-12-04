@@ -15,16 +15,18 @@ Para mudar a categoria da promocao, basta alterar `CATEGORIA_PROMOCIONAL` em `se
 
 ## Onde a economia aparece
 
-A feature nao altera `app/core/*`. Ela se liga ao carrinho e ao checkout pelos slots do registry:
+A feature nao altera `app/core/*`. Ela se liga ao catalogo, ao carrinho e ao checkout pelos slots do registry:
 
 | Slot | Renderer | O que mostra |
 | --- | --- | --- |
 | `CART_SUMMARY` | `resumo_economia` | valor economizado, total com desconto e detalhe por produto |
 | `CHECKOUT_FORM` | `resumo_economia` | mesmo resumo na tela de checkout |
 | `CART_ITEM` | `selo_item` | selo com as unidades gratis daquele item |
+| `PRODUCT_CARD` | `selo_catalogo` | selo "Leve 3 Pague 2" no card dos produtos da categoria promocional |
 
-Os dois renderers devolvem string vazia quando a regra nao se aplica, entao a
-mensagem so aparece quando existe desconto real.
+Os renderers devolvem string vazia quando a regra nao se aplica: o resumo e o
+selo do item so aparecem com desconto real, e o selo do catalogo so aparece em
+produtos da categoria promocional.
 
 ## Rotas
 
@@ -47,3 +49,4 @@ mensagem so aparece quando existe desconto real.
 
 - #41 - requisito 046 - Regra Leve 3 Pague 2
 - #48 - requisito 047 - Exibir Economia Da Promocao
+- #138 - Selo Leve 3 Pague 2 no catalogo para produtos de Higiene

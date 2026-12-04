@@ -3,6 +3,8 @@ from flask import render_template
 from app.core.types.features import FeatureManifest, MenuItem, SlotContribution
 from app.features.regra_leve3_pague2.routes import bp
 from app.features.regra_leve3_pague2.service import (
+    LEVAR,
+    PAGAR,
     calcular_promocao,
     produto_elegivel,
     unidades_gratuitas,
@@ -27,6 +29,13 @@ def selo_item(item=None, **_context) -> str:
     return render_template("leve3-pague2-item.html", gratis=gratis)
 
 
+def selo_catalogo(product=None, **_context) -> str:
+    """Mostra no card do catalogo que o produto participa da promocao."""
+    if product is None or not produto_elegivel(product):
+        return ""
+    return render_template("leve3-pague2-selo-catalogo.html", levar=LEVAR, pagar=PAGAR)
+
+
 manifest = FeatureManifest(
     id="regra-leve3-pague2",
     name="Regra Leve3 Pague2",
@@ -36,5 +45,6 @@ manifest = FeatureManifest(
         SlotContribution(slot="CART_SUMMARY", renderer=resumo_economia),
         SlotContribution(slot="CHECKOUT_FORM", renderer=resumo_economia),
         SlotContribution(slot="CART_ITEM", renderer=selo_item),
+        SlotContribution(slot="PRODUCT_CARD", renderer=selo_catalogo),
     ],
 )
