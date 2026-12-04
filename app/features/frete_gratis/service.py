@@ -5,9 +5,9 @@ FREE_SHIPPING_THRESHOLD = 19.99
 
 
 def _to_decimal(value: float | Decimal) -> Decimal:  # type: ignore[operator]  # noqa: UP007
-    if isinstance(value, Decimal):
-        return value
-    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    # Arredonda sempre para centavos, venha o valor como float ou como Decimal.
+    decimal_value = value if isinstance(value, Decimal) else Decimal(str(value))
+    return decimal_value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def get_free_shipping_status(subtotal: float | Decimal) -> dict[str, Any]:  # type: ignore[operator]  # noqa: UP007

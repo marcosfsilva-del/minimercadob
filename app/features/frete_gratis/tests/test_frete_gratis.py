@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from app.core import create_app
 from app.core.database import session_scope
 from app.core.models import Product
@@ -38,6 +40,15 @@ def test_compra_com_centavos_calcula_restante_corretamente():
     assert status["is_free_shipping"] is False
     assert status["remaining"] == 0.01
     assert build_free_shipping_message(19.98) == "Faltam R$ 0,01 para ganhar frete grátis!"
+
+
+def test_subtotal_em_decimal_tambem_e_arredondado_para_centavos():
+    # R$ 19,985 arredonda para R$ 19,99, entao ja ganha frete gratis.
+    status = get_free_shipping_status(Decimal("19.985"))
+
+    assert status["is_free_shipping"] is True
+    assert status["remaining"] == 0.0
+    assert build_free_shipping_message(Decimal("19.985")) == "Parabéns! Você ganhou frete grátis!"
 
 
 def test_valor_minimo_esta_documentado_na_constante():
