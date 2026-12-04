@@ -18,7 +18,7 @@ def test_cart_renders_initial_subtotal_in_brl(monkeypatch):
     response = client.get("/cart")
 
     assert response.status_code == 200
-    assert "Subtotal: R$ 24,60".encode() in response.data
+    assert b"Subtotal: R$ 24,60" in response.data
 
 
 def test_cart_subtotal_updates_when_quantity_changes(monkeypatch):
@@ -32,4 +32,4 @@ def test_cart_subtotal_updates_when_quantity_changes(monkeypatch):
 
     assert response.status_code == 302
     response = client.get("/cart")
-    assert "Subtotal: R$ 36,90".encode() in response.data
+    assert b"Subtotal: R$ 36,90" in response.data
