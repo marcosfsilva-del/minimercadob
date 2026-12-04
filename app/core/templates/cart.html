@@ -21,6 +21,7 @@
           <div>
             <h3>{{ item.product.name }}</h3>
             <p class="muted">{{ item.product.price|brl }} cada</p>
+            <p class="subtotal">Subtotal: {{ item.subtotal|brl }}</p>
             {% for slot in slot_renderers("CART_ITEM") %}
               {{ slot.renderer(item=item)|safe }}
             {% endfor %}

@@ -17,7 +17,13 @@ def _cart_items(products):
     for product_id, quantity in cart.items():
         product = product_by_id.get(product_id)
         if product:
-            items.append({"product": product, "quantity": quantity})
+            items.append(
+                {
+                    "product": product,
+                    "quantity": quantity,
+                    "subtotal": product.price * quantity,
+                }
+            )
     return items
 
 
