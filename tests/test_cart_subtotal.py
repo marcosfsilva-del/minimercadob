@@ -21,6 +21,19 @@ def test_cart_renders_initial_subtotal_in_brl(monkeypatch):
     assert b"Subtotal: R$ 24,60" in response.data
 
 
+def test_cart_subtotal_for_one_unit_matches_product_price(monkeypatch):
+    monkeypatch.setattr(web_routes, "list_products", lambda _db: [_product()])
+    client = create_app().test_client()
+
+    with client.session_transaction() as session:
+        session["cart"] = {"123": 1}
+
+    response = client.get("/cart")
+
+    assert response.status_code == 200
+    assert b"Subtotal: R$ 12,30" in response.data
+
+
 def test_cart_subtotal_updates_when_quantity_changes(monkeypatch):
     monkeypatch.setattr(web_routes, "list_products", lambda _db: [_product()])
     client = create_app().test_client()
