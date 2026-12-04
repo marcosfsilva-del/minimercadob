@@ -158,29 +158,35 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     steps:
-      - name: Solicitar deploy ao Render pelo Deploy Hook
+      # A resposta do Hook confirma que o pedido foi aceito, nao que a versao nova esteja pronta.
+      - name: Acionar Deploy Hook do Render
         env:
           DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK_LIVMOORAIS }}
-        run: curl -fsS -X POST "$DEPLOY_HOOK"
+        run: |
+          curl --fail --silent --show-error \
+            --request POST \
+            "$DEPLOY_HOOK"
 
-      # O Render leva alguns minutos para trocar a versao. O /api/health devolve o commit
-      # gravado na imagem, entao o job so passa quando a versao nova estiver no ar.
-      - name: Conferir /api/health com o commit publicado
+      # Health check: status ok mostra que ha uma instancia respondendo. Como a versao antiga
+      # tambem responde enquanto a nova sobe, o job so passa quando /api/health devolver
+      # o commit desta execucao (COMMIT_SHA gravado na imagem no Release).
+      - name: Health check do Minimercado com o commit publicado
         env:
-          APP_URL: ${{ secrets.RENDER_APP_URL_LIVMOORAIS }}
+          APP_URL: ${{ vars.RENDER_APP_URL_LIVMOORAIS }}
         run: |
           if [ -z "$APP_URL" ]; then
-            echo "Secret RENDER_APP_URL_LIVMOORAIS nao cadastrado: conferencia pulada."
+            echo "Variable RENDER_APP_URL_LIVMOORAIS nao cadastrada: health check pulado."
             exit 0
           fi
-          for tentativa in $(seq 1 30); do
-            resposta=$(curl -fsS "${APP_URL%/}/api/health" || true)
+          for tentativa in $(seq 1 40); do
+            resposta=$(curl --fail --silent "${APP_URL%/}/api/health" || true)
             echo "Tentativa $tentativa: $resposta"
-            if echo "$resposta" | grep -q "$GITHUB_SHA"; then
-              echo "Versao do commit $GITHUB_SHA no ar."
+            if echo "$resposta" | grep -q '"status":"ok"' \
+              && echo "$resposta" | grep -q "$GITHUB_SHA"; then
+              echo "Aplicacao respondeu: OK, commit $GITHUB_SHA no ar."
               exit 0
             fi
-            sleep 20
+            sleep 15
           done
-          echo "O Render ainda nao respondeu com o commit $GITHUB_SHA."
+          echo "Falha no health check: o Render nao respondeu com o commit $GITHUB_SHA."
           exit 1
