@@ -95,3 +95,18 @@ jobs:
           image-ref: minimercado-lucasfmorais:1.0
           severity: "CRITICAL"
           exit-code: '1'
+
+      - name: Login no Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME_LUCASFMORAIS }}
+          password: ${{ secrets.DOCKERHUB_TOKEN_LUCASFMORAIS }}
+
+      - name: Identificar imagem latest
+        if: github.event_name == 'push'
+        run: docker tag minimercado-lucasfmorais:1.0 dockingshit2026/minimercado:latest
+
+      - name: Publicar imagem no Docker Hub
+        if: github.event_name == 'push'
+        run: docker push dockingshit2026/minimercado:latest
