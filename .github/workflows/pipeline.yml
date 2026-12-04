@@ -70,6 +70,9 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v6
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_ANDRE }}
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
 
   release:
     needs: sonarqube
