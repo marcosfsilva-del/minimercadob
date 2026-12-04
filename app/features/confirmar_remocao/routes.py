@@ -10,7 +10,16 @@ Separar a pergunta (GET) da acao (POST) e o que garante o criterio
 sem nunca disparar o POST.
 """
 
-from flask import Blueprint, flash, jsonify, redirect, render_template, session, url_for
+from flask import (
+    Blueprint,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from app.core.database import session_scope
 from app.core.services.market_service import list_products
@@ -37,6 +46,32 @@ def _buscar_produto(product_id: int):
         for produto in list_products(db):
             if produto.id == product_id:
                 return produto
+    return None
+
+
+@bp.before_app_request
+def exigir_confirmacao_na_remocao():
+    """Garante que NENHUMA remocao aconteca sem confirmacao (criterio #49).
+
+    O carrinho do core tem um botao "Remover" que faz POST direto para
+    /cart/remove/<id> e tirava o item na hora. Como a regra da feature e
+    nao editar arquivos de app/core/*, interceptamos essa requisicao aqui:
+
+    - before_app_request roda ANTES de qualquer rota da aplicacao;
+    - se a rota de destino for a remocao direta do core, desviamos o
+      usuario para a pagina de confirmacao desta feature;
+    - o codigo 303 faz o navegador abrir a confirmacao com GET, ou seja,
+      so perguntamos - o item continua no carrinho ate o usuario confirmar.
+
+    Para qualquer outra requisicao a funcao devolve None e o Flask segue
+    o fluxo normal.
+    """
+    if request.method == "POST" and request.endpoint == "web.remove_from_cart":
+        product_id = request.view_args["product_id"]
+        return redirect(
+            url_for("confirmar_remocao.confirmar", product_id=product_id),
+            code=303,
+        )
     return None
 
 

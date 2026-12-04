@@ -181,3 +181,41 @@ def test_mensagem_aparece_apenas_uma_vez():
 
     # ENTAO a mensagem nao aparece de novo
     assert b"Produto removido do carrinho" not in segunda_visita.data
+
+def test_botao_remover_do_carrinho_pede_confirmacao_antes():
+    """Criterio #49: o botao "Remover" do carrinho NAO remove direto.
+
+    Ele envia POST para /cart/remove/<id> (rota do core). A feature
+    intercepta essa requisicao e leva o usuario para a confirmacao.
+    """
+    # DADO um carrinho com um produto
+    client, produto_id, produto_nome = _cliente_com_produto_no_carrinho()
+
+    # QUANDO clico no botao Remover do carrinho
+    resposta = client.post(f"/cart/remove/{produto_id}")
+
+    # ENTAO sou redirecionado para a pagina de confirmacao (303 = abrir com GET)
+    assert resposta.status_code == 303
+    assert resposta.headers["Location"].endswith(f"/confirmar-remocao/{produto_id}")
+
+    # E o item continua no carrinho, porque ainda nao confirmei
+    with client.session_transaction() as sessao:
+        assert sessao["cart"] == {str(produto_id): 1}
+
+    # E a pagina aberta pergunta se tenho certeza, com o nome do produto
+    pagina = client.get(resposta.headers["Location"])
+    assert b"Tem certeza" in pagina.data
+    assert produto_nome.encode() in pagina.data
+
+
+def test_carrinho_mostra_um_unico_botao_de_remover():
+    """Criterio #49: existe apenas UMA opcao de remocao no carrinho."""
+    # DADO um carrinho com um produto
+    client, _, _ = _cliente_com_produto_no_carrinho()
+
+    # QUANDO abro o carrinho
+    pagina = client.get("/cart").data.decode()
+
+    # ENTAO ha um so botao Remover e nenhum link extra "com confirmacao"
+    assert pagina.count(">Remover<") == 1
+    assert "link-confirmar-remocao" not in pagina
