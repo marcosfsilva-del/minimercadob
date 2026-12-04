@@ -9,7 +9,7 @@ env:
   # Imagem local e repositorio no Docker Hub: docker.io/<usuario>/minimercado
   IMAGE_NAME: minimercado
   # URL publica do servico no Render (Settings > Secrets and variables > Actions > Variables)
-  APP_URL: ${{ vars.RENDER_APP_URL_LORDEXZIN }}
+  APP_URL: ${{ vars.RENDER_APP_URL_LUCASVIEIRA }}
 
 jobs:
   lint:
@@ -42,12 +42,12 @@ jobs:
         run: python -m pytest -v
 
   # Analise de qualidade (SonarQube Cloud): depois dos testes e antes do Release.
-  # So executa se o secret SONAR_TOKEN_LORDEXZIN estiver cadastrado.
+  # So executa se o secret SONAR_TOKEN_LUCASVIEIRA estiver cadastrado.
   sonar:
     needs: test
     runs-on: ubuntu-latest
     env:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_LORDEXZIN }}
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_LUCASVIEIRA }}
     steps:
       - name: Baixar codigo (historico completo para o Sonar)
         if: env.SONAR_TOKEN != ''
@@ -69,12 +69,12 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v5
         with:
           args: >
-            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION_LORDEXZIN }}
-            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY_LORDEXZIN }}
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION_LUCASVIEIRA }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY_LUCASVIEIRA }}
             -Dsonar.qualitygate.wait=true
       - name: SonarQube nao configurado
         if: env.SONAR_TOKEN == ''
-        run: echo "Secret SONAR_TOKEN_LORDEXZIN ausente - analise SonarQube ignorada."
+        run: echo "Secret SONAR_TOKEN_LUCASVIEIRA ausente - analise SonarQube ignorada."
 
   build:
     needs: test
@@ -115,20 +115,20 @@ jobs:
       - name: Login no Docker Hub
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME_LORDEXZIN }}
-          password: ${{ secrets.DOCKERHUB_TOKEN_LORDEXZIN }}
+          username: ${{ secrets.DOCKERHUB_USERNAME_LUCASVIEIRA }}
+          password: ${{ secrets.DOCKERHUB_TOKEN_LORDEXZINN }}
 
       - name: Identificar imagem pelo commit
-        run: docker tag ${{ env.IMAGE_NAME }}:1.0 ${{ secrets.DOCKERHUB_USERNAME_LORDEXZIN }}/${{ env.IMAGE_NAME }}:${GITHUB_SHA::7}
+        run: docker tag ${{ env.IMAGE_NAME }}:1.0 ${{ secrets.DOCKERHUB_USERNAME_LUCASVIEIRA }}/${{ env.IMAGE_NAME }}:${GITHUB_SHA::7}
 
       - name: Publicar imagem pelo commit
-        run: docker push ${{ secrets.DOCKERHUB_USERNAME_LORDEXZIN }}/${{ env.IMAGE_NAME }}:${GITHUB_SHA::7}
+        run: docker push ${{ secrets.DOCKERHUB_USERNAME_LUCASVIEIRA }}/${{ env.IMAGE_NAME }}:${GITHUB_SHA::7}
 
       - name: Identificar imagem latest
-        run: docker tag ${{ env.IMAGE_NAME }}:1.0 ${{ secrets.DOCKERHUB_USERNAME_LORDEXZIN }}/${{ env.IMAGE_NAME }}:latest
+        run: docker tag ${{ env.IMAGE_NAME }}:1.0 ${{ secrets.DOCKERHUB_USERNAME_LUCASVIEIRA }}/${{ env.IMAGE_NAME }}:latest
 
       - name: Publicar imagem latest
-        run: docker push ${{ secrets.DOCKERHUB_USERNAME_LORDEXZIN }}/${{ env.IMAGE_NAME }}:latest
+        run: docker push ${{ secrets.DOCKERHUB_USERNAME_LUCASVIEIRA }}/${{ env.IMAGE_NAME }}:latest
 
   deploy:
     needs: release
@@ -136,10 +136,10 @@ jobs:
     steps:
       - name: Solicitar deploy no Render
         env:
-          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_LORDEXZIN }}
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_LUCASVIEIRA }}
         run: |
           if [ -z "$RENDER_DEPLOY_HOOK" ]; then
-            echo "Erro: secret RENDER_DEPLOY_HOOK_LORDEXZIN nao configurado."
+            echo "Erro: secret RENDER_DEPLOY_HOOK_LUCASVIEIRA nao configurado."
             exit 1
           fi
           curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK"
@@ -153,7 +153,7 @@ jobs:
         run: |
           BASE_URL="${APP_URL%/}"
           if [ -z "$BASE_URL" ]; then
-            echo "Erro: variavel RENDER_APP_URL_LORDEXZIN nao definida."
+            echo "Erro: variavel RENDER_APP_URL_LUCASVIEIRA nao definida."
             exit 1
           fi
           for tentativa in $(seq 1 36); do
@@ -176,6 +176,6 @@ jobs:
       - name: ZAP Baseline
         uses: zaproxy/action-baseline@v0.15.0
         with:
-          target: ${{ vars.RENDER_APP_URL_LORDEXZIN }}
+          target: ${{ vars.RENDER_APP_URL_LUCASVIEIRA }}
           fail_action: false
           allow_issue_writing: false
