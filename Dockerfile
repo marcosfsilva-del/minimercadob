@@ -9,8 +9,14 @@ RUN python -m compileall -q app scripts tasks.py
 
 FROM python:3.12-slim
 
+# Identificacao da versao publicada, exibida em /api/health.
+ARG COMMIT_SHA=local
+ARG APP_VERSION=1.0.0
+
 WORKDIR /app
 ENV PORT=3000
+ENV COMMIT_SHA=${COMMIT_SHA}
+ENV APP_VERSION=${APP_VERSION}
 ENV DATABASE_URL=sqlite:///data/devops_market.db
 
 COPY --from=builder /install /usr/local

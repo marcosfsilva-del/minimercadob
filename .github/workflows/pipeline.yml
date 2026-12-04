@@ -1,9 +1,18 @@
-name: CI
+name: CI/CD Minimercado - Joao Marques
+
+# Mudanca avaliada: issue #20 (Mensagem de compra minima)
+# Lint -> Test -> SonarQube + Build -> Release (Docker + Trivy + Docker Hub) -> Deploy (Render)
+
 on:
   push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   lint:
+    name: 1 - Lint (Ruff)
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
@@ -18,6 +27,7 @@ jobs:
         run: python -m ruff check .
 
   test:
+    name: 2 - Test (Pytest + cobertura)
     needs: lint
     runs-on: ubuntu-latest
     steps:
@@ -28,11 +38,40 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar dependencias
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install -r requirements-dev.txt pytest-cov
       - name: Testes com Pytest
-        run: python -m pytest -v
+        run: python -m pytest -v --cov=app --cov-report=term --cov-report=xml:coverage.xml
+      - name: Guardar relatorio de cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+
+  sonarqube:
+    name: 3 - SonarQube Cloud (Quality Gate)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo com historico completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Baixar relatorio de cobertura
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage
+      # qualitygate.wait faz o job falhar se o Quality Gate for reprovado.
+      - name: Analisar codigo e aguardar o Quality Gate
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_JOAOMARQUES }}
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
 
   build:
+    name: 4 - Build (compileall)
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -46,3 +85,53 @@ jobs:
         run: python -m pip install -r requirements-dev.txt
       - name: Build com compileall
         run: python -m compileall -q app scripts tasks.py
+
+  release:
+    name: 5 - Release (Docker + Trivy + Docker Hub)
+    needs: [build, sonarqube]
+    runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME_JOAOMARQUES }}
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+      - name: Criar imagem
+        run: |
+          docker build \
+            --build-arg COMMIT_SHA="$GITHUB_SHA" \
+            --build-arg APP_VERSION="1.0.0-${GITHUB_SHA::7}" \
+            -t minimercado:1.0 .
+      # exit-code 0: o Trivy apenas relata vulnerabilidades HIGH/CRITICAL no log, sem reprovar o job.
+      - name: Checar vulnerabilidades com Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: minimercado:1.0
+          severity: "HIGH,CRITICAL"
+          exit-code: "0"
+      - name: Login no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME_JOAOMARQUES }}
+          password: ${{ secrets.DOCKERHUB_TOKEN_JOAOMARQUES }}
+      # docker tag so da um nome a imagem dentro do runner.
+      - name: Identificar imagem latest e do commit
+        run: |
+          docker tag minimercado:1.0 "$DOCKERHUB_USERNAME/minimercado:latest"
+          docker tag minimercado:1.0 "$DOCKERHUB_USERNAME/minimercado:${GITHUB_SHA::7}"
+      # docker push envia a imagem ao Docker Hub; o Render usa a tag latest.
+      - name: Publicar imagem latest
+        run: docker push "$DOCKERHUB_USERNAME/minimercado:latest"
+      - name: Publicar imagem do commit
+        run: docker push "$DOCKERHUB_USERNAME/minimercado:${GITHUB_SHA::7}"
+
+  deploy:
+    name: 6 - Deploy (Render)
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      # A resposta do Deploy Hook confirma que o pedido foi aceito, nao que a versao nova ja esteja no ar.
+      - name: Solicitar deploy no Render
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK_JOAOMARQUES }}
+        run: curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK"
