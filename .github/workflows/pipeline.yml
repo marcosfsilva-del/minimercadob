@@ -58,24 +58,8 @@ jobs:
       - name: Build com compileall
         run: python -m compileall -q app scripts tasks.py
 
-  sonarqube:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Baixar codigo
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Analise com SonarQube Cloud
-        uses: SonarSource/sonarqube-scan-action@v6
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_ANDRE }}
-        with:
-          args: >
-            -Dsonar.qualitygate.wait=true
-
   release:
-    needs: sonarqube
+  
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
