@@ -1,0 +1,139 @@
+
+name: Pipeline DevOps
+
+on:
+  push:
+    branches:
+      - feature/67-ordenar-por-preco
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  lint:
+    name: 1 - Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Verificar codigo
+        run: python tasks.py lint
+
+  test:
+    name: 2 - Testes
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Executar testes
+        run: python tasks.py test
+
+  build:
+    name: 3 - Build
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Validar build Python
+        run: python tasks.py build
+
+  release:
+    name: 4 - Seguranca e publicacao Docker
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+
+      - name: Construir imagem Docker
+        run: |
+          docker build \
+            -t renatanunes/minimercado-renata:${{ github.sha }} \
+            -t renatanunes/minimercado-renata:latest .
+
+      - name: Verificar vulnerabilidades com Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: renatanunes/minimercado-renata:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+
+      - name: Entrar no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME_RENATA }}
+          password: ${{ secrets.DOCKER_TOKEN_RENATA }}
+
+      - name: Publicar imagem no Docker Hub
+        run: |
+          docker push renatanunes/minimercado-renata:${{ github.sha }}
+          docker push renatanunes/minimercado-renata:latest
+
+  deploy:
+    name: 5 - Deploy e verificacao
+    needs: release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Solicitar deploy no Render
+        env:
+          DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK_RENATA }}
+        run: curl --fail --show-error --request POST "$DEPLOY_HOOK"
+
+      - name: Aguardar aplicacao ficar disponivel
+        env:
+          APP_URL: ${{ vars.RENDER_APP_URL_RENATA }}
+        run: |
+          for tentativa in $(seq 1 30); do
+            if curl --fail --silent "$APP_URL/api/health" > /dev/null; then
+              echo "Aplicacao respondeu ao health check!"
+              exit 0
+            fi
+            echo "Aguardando Render... tentativa $tentativa de 30"
+            sleep 10
+          done
+          echo "A aplicacao nao ficou disponivel no tempo esperado."
+          exit 1
+
+      - name: Testar endpoints da aplicacao
+        env:
+          APP_URL: ${{ vars.RENDER_APP_URL_RENATA }}
+        run: |
+          for caminho in / /api /api/health /api/products; do
+            curl --fail --show-error "$APP_URL$caminho" -o /dev/null
+            echo "OK: $caminho"
+          done

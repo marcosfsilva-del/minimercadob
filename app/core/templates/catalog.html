@@ -6,7 +6,22 @@
     <h2>Catálogo</h2>
     <p>Produtos iniciais para as features da turma evoluírem.</p>
   </div>
-  <div class="toolbar">
+    <div class="toolbar">
+    <form method="get" action="{{ url_for('web.catalog') }}">
+      <label for="order">Ordenar por:</label>
+      <select name="order" id="order" onchange="this.form.submit()">
+        <option value="name_asc" {% if order == "name_asc" %}selected{% endif %}>
+          Nome (A–Z)
+        </option>
+        <option value="price_asc" {% if order == "price_asc" %}selected{% endif %}>
+          Menor preço
+        </option>
+        <option value="price_desc" {% if order == "price_desc" %}selected{% endif %}>
+          Maior preço
+        </option>
+      </select>
+    </form>
+
     {% for slot in slot_renderers("PRODUCT_LIST_TOOLBAR") %}
       {{ slot.renderer(products=products)|safe }}
     {% endfor %}
