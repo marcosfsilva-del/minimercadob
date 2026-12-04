@@ -47,11 +47,58 @@ jobs:
       - name: Build com compileall
         run: python -m compileall -q app scripts tasks.py
 
-  docker-build:
+  sonarqube:
     needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Analise com SonarQube Cloud
+        uses: SonarSource/sonarqube-scan-action@v4
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_VICTOR }}
+
+  release:
+    needs: sonarqube
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
       - name: Criar Imagem
-        run: docker build -t minimercado-nomealuno:1.0 .        
+        run: docker build -t minimercado-victor:1.0 .
+      - name: Checar Vulnerabilidades
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: minimercado-victor:1.0
+          severity: "HIGH,CRITICAL"
+          exit-code: '0'
+
+      - name: Login no dockerhub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME_VICTOR }}
+          password: ${{ secrets.DOCKERHUB_TOKEN_VICTOR }}
+
+      - name: Rotular Imagem
+        run: docker tag minimercado-victor:1.0 ${{ secrets.DOCKERHUB_USERNAME_VICTOR }}/minimercado-victor:${GITHUB_SHA::7}
+
+      - name: Push to Docker
+        run: docker push ${{ secrets.DOCKERHUB_USERNAME_VICTOR }}/minimercado-victor:${GITHUB_SHA::7}
+
+      # Envio de imagem latest
+
+      - name: Rotular Imagem Latest
+        run: docker tag minimercado-victor:1.0 ${{ secrets.DOCKERHUB_USERNAME_VICTOR }}/minimercado-victor:latest
+
+      - name: Push to Docker Latest
+        run: docker push ${{ secrets.DOCKERHUB_USERNAME_VICTOR }}/minimercado-victor:latest
+
+  deploy:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy no Render
+        run: curl --request POST "${{ secrets.DEPLOY_HOOK_VICTOR }}"
