@@ -9,6 +9,12 @@ RUN python -m compileall -q app scripts tasks.py
 
 FROM python:3.12-slim
 
+# Aplica as correcoes de seguranca do Debian que ainda nao estao na imagem base
+# (o Trivy reprova a imagem com vulnerabilidade HIGH/CRITICAL que ja tem correcao).
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 # Versao e commit gravados pela pipeline; aparecem em /api/health.
 ARG COMMIT_SHA=local
 ARG APP_VERSION=1.0.0
