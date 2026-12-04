@@ -97,3 +97,29 @@ jobs:
         run: |
           sleep 60
           curl --fail --retry 12 --retry-delay 15 --retry-all-errors https://minimercadob-latest.onrender.com/api/health
+
+  sonarqube:
+    needs: test
+    if: github.ref == 'refs/heads/fix/108-ultima-compra-historico'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Gerar cobertura dos testes
+        run: python -m pytest --cov=app --cov-report=xml
+
+      - name: SonarQube Scan e Quality Gate
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_VINICIUS }}
