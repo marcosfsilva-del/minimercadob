@@ -13,3 +13,7 @@ data/*.sqlite3
 
 # anotacoes pessoais
 PROGRESSO.md
+
+# relatorios de cobertura
+.coverage
+coverage.xml

@@ -1,12 +1,23 @@
-name: CI
+name: CI/CD Minimercado (Jpsoupa1)
 
 on:
   push:
+    branches:
+      - 'feature/138-selo-leve3-pague2-catalogo'
+  workflow_dispatch:
+
+# Negar por padrao: o GITHUB_TOKEN so precisa ler o codigo
+permissions:
+  contents: read
+
+# Duas execucoes da mesma branch nao publicam nem implantam ao mesmo tempo
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   lint:
     runs-on: ubuntu-latest
-
     steps:
       - name: Baixar codigo
         uses: actions/checkout@v6
@@ -25,7 +36,6 @@ jobs:
   test:
     needs: lint
     runs-on: ubuntu-latest
-
     steps:
       - name: Baixar codigo
         uses: actions/checkout@v6
@@ -38,13 +48,45 @@ jobs:
       - name: Instalar dependencias
         run: python -m pip install -r requirements-dev.txt
 
-      - name: Testes com Pytest
-        run: python -m pytest -v
+      - name: Testes unitarios com cobertura
+        run: python -m pytest -v --cov=app --cov-report=xml:coverage.xml --cov-report=term
 
-  build:
+      - name: Publicar relatorio de cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: error
+
+  sonarqube:
     needs: test
     runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo com historico completo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
+      - name: Baixar relatorio de cobertura
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage
+
+      - name: Analise SonarQube Cloud e Quality Gate
+        # v8.5.1 fixada por SHA
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_JPSOUPA }}
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION_JPSOUPA }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY_JPSOUPA }}
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
+
+  build:
+    needs: sonarqube
+    runs-on: ubuntu-latest
     steps:
       - name: Baixar codigo
         uses: actions/checkout@v6
@@ -55,7 +97,84 @@ jobs:
           python-version: "3.12"
 
       - name: Instalar dependencias
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install -r requirements.txt
 
       - name: Build com compileall
         run: python -m compileall -q app scripts tasks.py
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME_JPSOUPA }}
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v6
+
+      - name: Definir SHA curto do commit
+        run: echo "SHA_CURTO=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Construir imagem
+        run: docker build --build-arg COMMIT_SHA="$SHA_CURTO" -t minimercado:1.0 .
+
+      - name: Analisar vulnerabilidades com Trivy
+        # v0.36.0 fixada por SHA
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: image
+          image-ref: minimercado:1.0
+          format: table
+          severity: 'HIGH,CRITICAL'
+          exit-code: '0'
+
+      - name: Login no Docker Hub
+        # v3 fixada por SHA
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME_JPSOUPA }}
+          password: ${{ secrets.DOCKERHUB_TOKEN_JPSOUPA }}
+
+      - name: Identificar imagem com a tag do commit
+        run: docker tag minimercado:1.0 "$DOCKERHUB_USERNAME/minimercado:$SHA_CURTO"
+
+      - name: Publicar imagem com a tag do commit
+        run: docker push "$DOCKERHUB_USERNAME/minimercado:$SHA_CURTO"
+
+      - name: Identificar imagem latest
+        run: docker tag minimercado:1.0 "$DOCKERHUB_USERNAME/minimercado:latest"
+
+      - name: Publicar imagem latest
+        run: docker push "$DOCKERHUB_USERNAME/minimercado:latest"
+
+  deploy:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Acionar Deploy Hook do Render
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_JPSOUPA }}
+        run: curl --fail --silent --show-error --request POST "$DEPLOY_HOOK" > /dev/null
+
+      - name: Health check e conferencia da versao publicada
+        env:
+          APP_URL: ${{ vars.RENDER_APP_URL_JPSOUPA }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "Variavel RENDER_APP_URL_JPSOUPA nao configurada"
+            exit 1
+          fi
+          ESPERADO="${GITHUB_SHA::7}"
+          BASE="${APP_URL%/}"
+          for t in $(seq 1 60); do
+            RESP=$(curl -fsS -m 15 "$BASE/api/health" || true)
+            echo "Tentativa $t/60: $RESP"
+            STATUS=$(echo "$RESP" | jq -r '.status // empty' 2>/dev/null)
+            COMMIT=$(echo "$RESP" | jq -r '.commit // empty' 2>/dev/null)
+            if [ "$STATUS" = "ok" ] && [ "$COMMIT" = "$ESPERADO" ]; then
+              echo "Nova versao no ar: commit $COMMIT"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Health nao confirmou a versao $ESPERADO no ar"
+          exit 1
