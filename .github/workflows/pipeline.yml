@@ -84,11 +84,11 @@ jobs:
     steps:
       - name: Request Render deploy
         env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_BARBOSA }}
         run: curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK_URL"
       - name: Wait for Render health check
         env:
-          RENDER_APP_URL: ${{ vars.RENDER_APP_URL }}
+          RENDER_APP_URL: ${{ secrets.RENDER_APP_URL }}
         run: |
           for attempt in $(seq 1 24); do
             response=$(curl --silent --show-error --fail "$RENDER_APP_URL/api/health" || true)
