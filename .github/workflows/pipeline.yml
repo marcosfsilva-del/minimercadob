@@ -70,7 +70,8 @@ jobs:
             --build-arg APP_VERSION=1.0.0 \
             --build-arg COMMIT_SHA=${{ github.sha }} \
             -t ${{ vars.DOCKERHUB_USERNAME_GUILHERME }}/devops-market:${{ github.sha }} \
-            -t ${{ vars.DOCKERHUB_USERNAME_GUILHERME }}/devops-market:feature-101-app-version .
+            -t ${{ vars.DOCKERHUB_USERNAME_GUILHERME }}/devops-market:feature-101-app-version \
+            -t ${{ vars.DOCKERHUB_USERNAME_GUILHERME }}/devops-market:latest .
 
       - name: Analise de vulnerabilidades com Trivy
         uses: aquasecurity/trivy-action@v0.36.0
@@ -93,6 +94,7 @@ jobs:
         run: |
           docker push ${{ vars.DOCKERHUB_USERNAME_GUILHERME }}/devops-market:${{ github.sha }}
           docker push ${{ vars.DOCKERHUB_USERNAME_GUILHERME }}/devops-market:feature-101-app-version
+          docker push ${{ vars.DOCKERHUB_USERNAME_GUILHERME }}/devops-market:latest
 
   deploy:
     needs: release
