@@ -23,6 +23,11 @@ COPY . .
 
 RUN mkdir -p data
 
+ARG APP_VERSION=1.0.0
+ARG COMMIT_SHA=local
+ENV APP_VERSION=${APP_VERSION}
+ENV COMMIT_SHA=${COMMIT_SHA}
+
 EXPOSE 3000
 CMD ["sh", "-c", "python tasks.py db-seed && python -m app.core.server"]
 

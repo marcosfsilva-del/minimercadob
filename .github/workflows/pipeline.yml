@@ -67,8 +67,10 @@ jobs:
       - name: Build da imagem Docker
         run: |
           docker build \
+            --build-arg APP_VERSION=1.0.0 \
+            --build-arg COMMIT_SHA=${{ github.sha }} \
             -t ${{ vars.DOCKERHUB_USERNAME_GUILHERME }}/devops-market:${{ github.sha }} \
-            -t ${{ vars.DOCKERHUB_USERNAME_GUILHERME }}/devops-market:feature-101-app-version .
+            -t ${{ vars.DOCKERHUB_USERNAME_GUILHERME }}/devops-market:feature-101-app-version 
 
       - name: Analise de vulnerabilidades com Trivy
         uses: aquasecurity/trivy-action@v0.36.0
@@ -102,16 +104,19 @@ jobs:
             --request POST \
             "${{ secrets.DEPLOY_HOOK_GUILHERME }}"
 
-      - name: Health check do Minimercado
+      - name: Health check e confirmacao de versao
         run: |
-          for tentativa in $(seq 1 24); do
-            if curl --fail --silent \
-              "${{ vars.RENDER_APP_URL_GUILHERME }}/api/health" \
-              | grep -q '"status":"ok"'; then
-              echo "Aplicacao respondeu: OK"
+          ESPERADO="${{ github.sha }}"
+          for tentativa in $(seq 1 30); do
+            RESPOSTA=$(curl --fail --silent \
+              "${{ vars.RENDER_APP_URL_GUILHERME }}/api/health" || true)
+            if echo "$RESPOSTA" | grep -q '"status":"ok"' \
+               && echo "$RESPOSTA" | grep -q "$ESPERADO"; then
+              echo "Aplicacao respondeu OK na versao $ESPERADO"
               exit 0
             fi
+            echo "Tentativa $tentativa: aguardando a versao $ESPERADO"
             sleep 10
           done
-          echo "Falha no health check"
+          echo "A versao esperada nao entrou no ar"
           exit 1
